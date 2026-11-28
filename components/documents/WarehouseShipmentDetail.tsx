@@ -3491,7 +3491,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
         open={isManifestDialogOpen}
         onOpenChange={setIsManifestDialogOpen}
         manifest={linkedManifest}
-        initialShipmentId={doc.id || tab.id}
+        initialShipmentId={doc.dbId || doc.id || tab.id}
       />
 
       {/* ─── 2910 Aksessuarlar Quti Termal Stikeri Modal ─── */}

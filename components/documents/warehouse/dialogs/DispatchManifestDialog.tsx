@@ -77,6 +77,24 @@ export function DispatchManifestDialog({
   const [isPrintPreview, setIsPrintPreview] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Chiqim raqami (SHP-26-0001) kompaniyalar o'rtasida takrorlanadi — tanlov faqat bazadagi UUID bo'yicha.
+  const keyOf = (s: any): string => s.dbId || s.id;
+  const resolveKeys = (ids: string[], companyId?: string): string[] => {
+    const out: string[] = [];
+    for (const raw of ids) {
+      const matches = warehouseShipments.filter(
+        (s: any) => s.dbId === raw || s.id === raw || s.shipmentNumber === raw
+      );
+      const pick =
+        matches.find((s: any) => s.dbId === raw) ||
+        (manifest && matches.find((s: any) => s.manifestId === manifest.dbId || s.manifestId === manifest.id)) ||
+        (companyId && matches.find((s: any) => s.companyId === companyId)) ||
+        (matches.length === 1 ? matches[0] : undefined);
+      if (pick && !out.includes(keyOf(pick))) out.push(keyOf(pick));
+    }
+    return out;
+  };
+
   useEffect(() => {
     if (!open) return;
     setIsPrintPreview(false);
@@ -91,44 +109,45 @@ export function DispatchManifestDialog({
       setStatus(manifest.status || "Loading");
       setNotes(manifest.notes || "");
 
-      const linkedIds = Array.isArray(manifest.shipments)
-        ? manifest.shipments.map((s: any) => s.shipmentNumber || s.id)
-        : warehouseShipments
-            .filter(
-              (s) =>
-                s.manifestId === manifest.dbId ||
-                s.manifestId === manifest.id ||
-                s.manifestNumber === manifest.manifestNumber
-            )
-            .map((s) => s.id);
+      const linkedIds = warehouseShipments
+        .filter((s: any) => s.manifestId === manifest.dbId || s.manifestId === manifest.id)
+        .map(keyOf);
       setSelectedShipmentIds(linkedIds);
     } else {
       setStatus("Loading");
       if (initialShipmentIds && initialShipmentIds.length > 0) {
-        setSelectedShipmentIds(initialShipmentIds);
+        setSelectedShipmentIds(resolveKeys(initialShipmentIds));
       } else if (initialShipmentId) {
-        setSelectedShipmentIds([initialShipmentId]);
+        setSelectedShipmentIds(resolveKeys([initialShipmentId]));
       } else {
         const readyOnes = warehouseShipments
           .filter((s) => (s.status === "Packed" || s.status === "Draft" || s.status === "Reserved" || s.status === "Picking") && !s.manifestId)
-          .map((s) => s.id);
+          .filter((s) => activeCompanyId === "ALL" || !activeCompanyId || s.companyId === activeCompanyId)
+          .map(keyOf);
         setSelectedShipmentIds(readyOnes);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, manifest, initialShipmentId, initialShipmentIds, warehouseShipments]);
+
+  const selectedShipments = useMemo(() => {
+    return warehouseShipments.filter((s) => selectedShipmentIds.includes(keyOf(s)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [warehouseShipments, selectedShipmentIds]);
+
+  // Bitta reys — bitta kompaniya: reysning yoki birinchi tanlangan chiqimning kompaniyasi.
+  const scopeCompanyId: string | undefined = manifest?.companyId || selectedShipments[0]?.companyId;
 
   const candidateShipments = useMemo(() => {
     return warehouseShipments.filter(
       (s) =>
-        s.status !== "Delivered" ||
-        selectedShipmentIds.includes(s.id) ||
-        (manifest && (s.manifestId === manifest.dbId || s.manifestId === manifest.id))
+        (!scopeCompanyId || !s.companyId || s.companyId === scopeCompanyId) &&
+        (s.status !== "Delivered" ||
+          selectedShipmentIds.includes(keyOf(s)) ||
+          (manifest && (s.manifestId === manifest.dbId || s.manifestId === manifest.id)))
     );
-  }, [warehouseShipments, selectedShipmentIds, manifest]);
-
-  const selectedShipments = useMemo(() => {
-    return warehouseShipments.filter((s) => selectedShipmentIds.includes(s.id));
-  }, [warehouseShipments, selectedShipmentIds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [warehouseShipments, selectedShipmentIds, manifest, scopeCompanyId]);
 
   const totalPackages = useMemo(() => {
     return selectedShipments.reduce((sum, s) => {
@@ -164,7 +183,7 @@ export function DispatchManifestDialog({
     if (selectedShipmentIds.length === candidateShipments.length) {
       setSelectedShipmentIds([]);
     } else {
-      setSelectedShipmentIds(candidateShipments.map((s) => s.id));
+      setSelectedShipmentIds(candidateShipments.map(keyOf));
     }
   };
 
@@ -317,7 +336,7 @@ export function DispatchManifestDialog({
                     : Number(s.quantity) || 0;
 
                   return (
-                    <tr key={s.id} className="border-b border-gray-300">
+                    <tr key={keyOf(s)} className="border-b border-gray-300">
                       <td className="border border-gray-300 p-1.5 text-center font-mono">{idx + 1}</td>
                       <td className="border border-gray-300 p-1.5 font-mono font-bold">{(s as any).shipmentNumber || s.id}</td>
                       <td className="border border-gray-300 p-1.5 font-medium">{(s as any).customerName || s.customer}</td>
@@ -368,8 +387,8 @@ export function DispatchManifestDialog({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Loading" className="text-xs">Yuklanmoqda</SelectItem>
-                    <SelectItem value="InTransit" className="text-xs">Yo&apos;lda (Jo&apos;natilgan)</SelectItem>
-                    <SelectItem value="Completed" className="text-xs">Yakunlandi</SelectItem>
+                    <SelectItem value="Dispatched" className="text-xs">Yo&apos;lda</SelectItem>
+                    <SelectItem value="Delivered" className="text-xs">Yetkazildi</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -492,7 +511,7 @@ export function DispatchManifestDialog({
                       </TableRow>
                     ) : (
                       candidateShipments.map((s) => {
-                        const isSelected = selectedShipmentIds.includes(s.id);
+                        const isSelected = selectedShipmentIds.includes(keyOf(s));
                         const itemsSummary = Array.isArray(s.items) && s.items.length > 0
                           ? s.items.map((i: any) => `${i.name} (${Number(i.quantity ?? i.shippedQty).toLocaleString()})`).join(", ")
                           : s.product || "Mahsulot";
@@ -503,14 +522,14 @@ export function DispatchManifestDialog({
 
                         return (
                           <TableRow
-                            key={s.id}
-                            onClick={() => handleToggleShipment(s.id)}
+                            key={keyOf(s)}
+                            onClick={() => handleToggleShipment(keyOf(s))}
                             className="h-7 border-b border-border hover:bg-muted/30 cursor-pointer"
                           >
                             <TableCell className="px-2 py-1 text-center" onClick={(e) => e.stopPropagation()}>
                               <Checkbox
                                 checked={isSelected}
-                                onCheckedChange={() => handleToggleShipment(s.id)}
+                                onCheckedChange={() => handleToggleShipment(keyOf(s))}
                               />
                             </TableCell>
                             <TableCell className="px-2 py-1 font-mono text-xs font-semibold text-primary">
@@ -595,7 +614,7 @@ export function DispatchManifestDialog({
                 <Button
                   size="sm"
                   disabled={selectedShipmentIds.length === 0 || isSubmitting}
-                  onClick={() => handleSaveManifest("InTransit")}
+                  onClick={() => handleSaveManifest("Dispatched")}
                   className="h-7 text-xs px-3 bg-blue-600 hover:bg-blue-700 text-white gap-1.5 font-medium shadow-none"
                 >
                   <Send className="size-3.5" />

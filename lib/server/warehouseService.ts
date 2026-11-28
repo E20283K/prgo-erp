@@ -10,6 +10,7 @@ import {
   warehouseStockBalances,
   warehouseFinishedGoods,
   warehouseDispatchManifests,
+  warehouseDispatchManifestStatusEnum,
   workOrders,
   carriers,
   wmsBins,
@@ -2925,6 +2926,18 @@ export async function getDispatchManifests(companyCode: string = "ALL") {
   }));
 }
 
+type ManifestStatus = (typeof warehouseDispatchManifestStatusEnum.enumValues)[number];
+
+// Eski UI qiymatlari (InTransit / Completed) enumda yo'q — ularni enumga tushiramiz.
+function normalizeManifestStatus(raw: unknown): ManifestStatus {
+  const s = String(raw || "").trim();
+  if (s === "InTransit" || s === "In Transit") return "Dispatched";
+  if (s === "Completed") return "Delivered";
+  return (warehouseDispatchManifestStatusEnum.enumValues as readonly string[]).includes(s)
+    ? (s as ManifestStatus)
+    : "Draft";
+}
+
 export async function upsertDispatchManifest(payload: any, companyCode: string = "ALL", actor?: ShipmentActor | null) {
   let companyId = payload.companyId;
   if (!companyId && Array.isArray(payload.shipmentIds) && payload.shipmentIds.length > 0) {
@@ -2971,7 +2984,7 @@ export async function upsertDispatchManifest(payload: any, companyCode: string =
     driverName: payload.driverName || null,
     driverPhone: payload.driverPhone || null,
     destinationRoute: payload.destinationRoute || null,
-    status: (payload.status as any) || "Draft",
+    status: normalizeManifestStatus(payload.status),
     totalShipmentsCount: Number(payload.totalShipmentsCount) || (Array.isArray(payload.shipmentIds) ? payload.shipmentIds.length : 0),
     totalPackages: Number(payload.totalPackages) || 0,
     totalWeightKg: (Number(payload.totalWeightKg) || 0).toString(),
@@ -3006,10 +3019,14 @@ export async function upsertDispatchManifest(payload: any, companyCode: string =
 
     const problems: string[] = [];
     for (const shpId of shipmentIds) {
+      // Chiqim raqami kompaniyalar o'rtasida takrorlanadi — doim reys kompaniyasi bilan cheklaymiz.
       const targetShp = await tx.query.warehouseShipments.findFirst({
-        where: UUID_RE.test(shpId)
-          ? or(eq(warehouseShipments.id, shpId), eq(warehouseShipments.shipmentNumber, shpId))
-          : eq(warehouseShipments.shipmentNumber, shpId),
+        where: and(
+          eq(warehouseShipments.companyId, companyId),
+          UUID_RE.test(shpId)
+            ? or(eq(warehouseShipments.id, shpId), eq(warehouseShipments.shipmentNumber, shpId))
+            : eq(warehouseShipments.shipmentNumber, shpId)
+        ),
       });
       if (!targetShp) continue;
 

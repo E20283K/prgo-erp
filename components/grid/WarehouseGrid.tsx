@@ -1574,7 +1574,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
                         setActiveManifestRecord(null);
                         const selIds = selection.rows
                           .toArray()
-                          .map((idx) => filteredRows[idx]?.id)
+                          .map((idx) => filteredRows[idx]?.dbId || filteredRows[idx]?.id)
                           .filter(Boolean);
                         setManifestInitialShipmentIds(selIds);
                         setIsDispatchManifestDialogOpen(true);
