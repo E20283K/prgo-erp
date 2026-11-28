@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import {
   Send,
   Bot,
@@ -81,7 +82,9 @@ interface TelegramChatRecord {
 
 export function TelegramSettingsView() {
   const tCommon = useTranslations("Common");
-  const { addNotification, openTab } = useWorkspaceStore();
+  const { addNotification, openTab } = useWorkspaceStore(
+    useShallow((s) => ({ addNotification: s.addNotification, openTab: s.openTab }))
+  );
 
   const [activeSubTab, setActiveSubTab] = useState<"general" | "groups" | "diagnostics">("general");
 

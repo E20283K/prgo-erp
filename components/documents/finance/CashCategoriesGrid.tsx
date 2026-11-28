@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +28,9 @@ import { apiJson, GROUP_LABEL, PNL_LABEL } from "./format";
 const MANUAL_PNL = ["revenue", "cogs", "expense", "capex"] as const;
 
 export function CashCategoriesGrid() {
-  const { theme, updateGridStats } = useWorkspaceStore();
+  const { theme, updateGridStats } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, updateGridStats: s.updateGridStats }))
+  );
   const isDark = theme === "dark";
   const [data, setData] = useState<CashCategoryRecord[]>([]);
   const [loading, setLoading] = useState(true);

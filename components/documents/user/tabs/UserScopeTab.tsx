@@ -3,6 +3,7 @@
 import React from "react";
 import { SystemUserRecord, UserScope } from "../types";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -21,7 +22,9 @@ interface UserScopeTabProps {
 }
 
 export function UserScopeTab({ data, onChange }: UserScopeTabProps) {
-  const { plants } = useWorkspaceStore();
+  const { plants } = useWorkspaceStore(
+    useShallow((s) => ({ plants: s.plants }))
+  );
   const scope: UserScope = data.scope || {
     allPlants: false,
     plantIds: [],

@@ -43,6 +43,7 @@ import {
   ClientSettlementRecord,
   useWorkspaceStore,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { AktSverkaPrintModal } from "../components/AktSverkaPrintModal";
 import { MoneyAccountSelect } from "@/components/finance/MoneyAccountSelect";
@@ -75,7 +76,9 @@ export function CustomerSettlementsTab({
   setIsPaymentOpen,
   onOpenDeliveryAct,
 }: CustomerSettlementsTabProps) {
-  const { recordClientPayment, recordPaymentAsync, theme, addNotification } = useWorkspaceStore();
+  const { recordClientPayment, recordPaymentAsync, theme, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ recordClientPayment: s.recordClientPayment, recordPaymentAsync: s.recordPaymentAsync, theme: s.theme, addNotification: s.addNotification }))
+  );
   const isDark = theme === "dark";
 
   const isUsd = (customer.currency || settlement?.currency) === "USD";

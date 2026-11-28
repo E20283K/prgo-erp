@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import {
   SOUND_THEMES,
   ToastSoundTheme,
@@ -32,7 +33,9 @@ export function NotificationSoundSettingsView() {
     toastSoundConfig,
     setToastSoundConfig,
     addNotification,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ toastSoundConfig: s.toastSoundConfig, setToastSoundConfig: s.setToastSoundConfig, addNotification: s.addNotification }))
+  );
 
   const [activeAudition, setActiveAudition] = useState<string | null>(null);
 

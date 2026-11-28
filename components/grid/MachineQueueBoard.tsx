@@ -43,6 +43,7 @@ import {
   ProductionReadinessChecks,
   ProductionQueueStage,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { MachineRecord } from "@/components/documents/machine/types";
 
 export interface MachineQueueBoardProps {
@@ -129,7 +130,9 @@ export function MachineQueueBoard({
     toggleReadinessCheck,
     setProductionStage,
     reorderQueueOrder,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ productionQueue: s.productionQueue, machines: s.machines, loadMachines: s.loadMachines, loadProductionQueue: s.loadProductionQueue, isMachinesLoading: s.isMachinesLoading, isProductionQueueLoading: s.isProductionQueueLoading, toggleReadinessCheck: s.toggleReadinessCheck, setProductionStage: s.setProductionStage, reorderQueueOrder: s.reorderQueueOrder }))
+  );
 
   const [selectedMachine, setSelectedMachine] = useState<string>(machineFilter || "ALL");
   const [departmentTab, setDepartmentTab] = useState<string>("ALL");

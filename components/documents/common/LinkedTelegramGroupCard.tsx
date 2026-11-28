@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import type { TelegramChat } from "@/db/schema";
 
 interface LinkedTelegramGroupCardProps {
@@ -31,7 +32,9 @@ export function LinkedTelegramGroupCard({
   entityName,
   className = "",
 }: LinkedTelegramGroupCardProps) {
-  const { openTab, setActiveTelegramChatId, addNotification } = useWorkspaceStore();
+  const { openTab, setActiveTelegramChatId, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ openTab: s.openTab, setActiveTelegramChatId: s.setActiveTelegramChatId, addNotification: s.addNotification }))
+  );
 
   const [linkedChat, setLinkedChat] = useState<TelegramChat | null>(null);
   const [unlinkedChats, setUnlinkedChats] = useState<Array<{ id: string; chatId: string; title: string }>>([]);

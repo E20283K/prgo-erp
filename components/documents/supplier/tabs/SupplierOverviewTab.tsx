@@ -29,6 +29,7 @@ import {
 } from "@/components/crm/SupplierDetailModal";
 import type { SupplierRecord, SupplierCategory } from "@/lib/server/supplierService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { LinkedTelegramGroupCard } from "@/components/documents/common/LinkedTelegramGroupCard";
 
 const SUPPLIER_CATEGORY_DESCRIPTIONS: Record<SupplierCategory, string> = {
@@ -97,7 +98,9 @@ export function SupplierOverviewTab({
   onNavigateTab,
   onOpenPaymentModal,
 }: SupplierOverviewTabProps) {
-  const { addNotification } = useWorkspaceStore();
+  const { addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ addNotification: s.addNotification }))
+  );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);

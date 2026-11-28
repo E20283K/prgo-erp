@@ -14,6 +14,7 @@ import {
   Box,
 } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { resolveActiveComponent } from "@/lib/dev/componentRegistry";
 import {
   inspectDomElement,
@@ -33,7 +34,9 @@ export function ElementInspectorOverlay() {
     activeTabId,
     activeModule,
     currentSubModule,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ isInspectorActive: s.isInspectorActive, setInspectorActive: s.setInspectorActive, setLastInspectedElement: s.setLastInspectedElement, tabs: s.tabs, activeTabId: s.activeTabId, activeModule: s.activeModule, currentSubModule: s.currentSubModule }))
+  );
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const activeResolution = resolveActiveComponent(

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { PositionRecord } from "../types";
 import {
   DocumentHeader,
@@ -43,7 +44,9 @@ export function PositionDetail({ tab }: PositionDetailProps) {
     addNotification,
     departmentsList,
     setDepartmentsList,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ positionsList: s.positionsList, upsertPosition: s.upsertPosition, employees: s.employees, openTab: s.openTab, setTabUnsaved: s.setTabUnsaved, updateTabData: s.updateTabData, closeTab: s.closeTab, addNotification: s.addNotification, departmentsList: s.departmentsList, setDepartmentsList: s.setDepartmentsList }))
+  );
 
   useEffect(() => {
     if (departmentsList.length === 0) {

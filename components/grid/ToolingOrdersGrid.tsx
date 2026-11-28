@@ -15,6 +15,7 @@ import {
 import "@glideapps/glide-data-grid/dist/index.css";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "./DataGrid";
 import { useWorkspaceStore, ProductionQueueItem } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { ToolingOrderRecord } from "@/lib/server/supplierService";
 import { getInitialToolingItems, findDeliveryTarget } from "@/components/documents/work-order/toolingItems";
 import { toolingOrderTypeOf, type ToolingDeficitRow } from "@/lib/deficits";
@@ -175,7 +176,9 @@ export function ToolingOrdersGrid() {
     addNotification,
     tabs,
     activeTabId,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, suppliers: s.suppliers, loadSuppliers: s.loadSuppliers, productionQueue: s.productionQueue, loadProductionQueue: s.loadProductionQueue, openTab: s.openTab, toggleReadinessCheck: s.toggleReadinessCheck, addNotification: s.addNotification, tabs: s.tabs, activeTabId: s.activeTabId }))
+  );
 
   const isDark = theme === "dark";
 

@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { WarehouseSelect } from "@/components/common/WarehouseSelect";
 import { Scissors, Check, PackagePlus, AlertCircle, ArrowRight } from "lucide-react";
 
@@ -40,7 +41,9 @@ function parseSheetArea(format?: string | null): number {
 }
 
 export function ReturnOffcutDialog({ open, onOpenChange }: ReturnOffcutDialogProps) {
-  const { warehouseStock, productionQueue, upsertWarehouseMovementAsync } = useWorkspaceStore();
+  const { warehouseStock, productionQueue, upsertWarehouseMovementAsync } = useWorkspaceStore(
+    useShallow((s) => ({ warehouseStock: s.warehouseStock, productionQueue: s.productionQueue, upsertWarehouseMovementAsync: s.upsertWarehouseMovementAsync }))
+  );
 
   // Filter paper substrates that can be cut
   const paperSubstrates = useMemo(() => {

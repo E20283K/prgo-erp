@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { MATERIAL_STATUS_COLOR, MATERIAL_STATUS_LABEL } from "@/lib/materialStatus";
 import type { MaterialStatus, ProductionQueueItem } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -230,7 +231,9 @@ export function DataGrid() {
     currentUser,
     deleteWorkOrderAsync,
     addNotification,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ openTab: s.openTab, updateGridStats: s.updateGridStats, theme: s.theme, setCreateWorkOrderOpen: s.setCreateWorkOrderOpen, productionQueue: s.productionQueue, workOrdersRevision: s.workOrdersRevision, warehouseStock: s.warehouseStock, loadWarehouseStock: s.loadWarehouseStock, plants: s.plants, fetchPlants: s.fetchPlants, companiesList: s.companiesList, loadCompanies: s.loadCompanies, currentUser: s.currentUser, deleteWorkOrderAsync: s.deleteWorkOrderAsync, addNotification: s.addNotification }))
+  );
   const isDark = theme === "dark";
   const [columns, setColumns] = useState<GridColumn[]>(INITIAL_COLUMNS);
 

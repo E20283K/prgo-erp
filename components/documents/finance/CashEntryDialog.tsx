@@ -10,6 +10,7 @@ import { SmartCombobox, type ComboboxItem } from "@/components/ui/smart-combobox
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { accountLabel, invalidateMoneyAccounts, useMoneyAccounts } from "@/components/finance/MoneyAccountSelect";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import type { CashCategoryRecord } from "@/lib/server/treasuryService";
 import { apiJson, fmtMoney, todayLocal } from "./format";
 
@@ -33,7 +34,9 @@ export function CashEntryDialog(props: CashEntryDialogProps) {
 const METHOD_BY_KIND = { cash: "cash", card: "corporate_card", bank: "bank_transfer" } as const;
 
 function CashEntryBody({ direction, onOpenChange, onSaved }: CashEntryDialogProps) {
-  const { addNotification, suppliers, loadSuppliers } = useWorkspaceStore();
+  const { addNotification, suppliers, loadSuppliers } = useWorkspaceStore(
+    useShallow((s) => ({ addNotification: s.addNotification, suppliers: s.suppliers, loadSuppliers: s.loadSuppliers }))
+  );
   const accounts = useMoneyAccounts();
   const [categories, setCategories] = useState<CashCategoryRecord[]>([]);
   const [categoryId, setCategoryId] = useState("");

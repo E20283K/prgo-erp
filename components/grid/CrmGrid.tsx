@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 import { useWorkspaceStore, CrmCustomerRecord } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "./DataGrid";
 import {
@@ -79,7 +80,9 @@ export function CrmGrid({ type }: CrmGridProps) {
     deleteCustomerAsync,
     closeTab,
     addNotification,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, openTab: s.openTab, setModule: s.setModule, crmCustomers: s.crmCustomers, clientSettlements: s.clientSettlements, loadCrmCustomers: s.loadCrmCustomers, isCrmCustomersLoading: s.isCrmCustomersLoading, suppliers: s.suppliers, loadSuppliers: s.loadSuppliers, isSuppliersLoading: s.isSuppliersLoading, upsertSupplierAsync: s.upsertSupplierAsync, deleteSupplierAsync: s.deleteSupplierAsync, deleteCustomerAsync: s.deleteCustomerAsync, closeTab: s.closeTab, addNotification: s.addNotification }))
+  );
   const isDark = theme === "dark";
 
   const [leads, setLeads] = useState<LeadRecord[]>([]);

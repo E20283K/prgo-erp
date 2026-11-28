@@ -3,6 +3,7 @@
 import React from "react";
 import { MachineRecord } from "../types";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import {
   Layers,
@@ -15,7 +16,9 @@ interface MachineQueueTabProps {
 }
 
 export function MachineQueueTab({ machine }: MachineQueueTabProps) {
-  const { productionQueue, openTab } = useWorkspaceStore();
+  const { productionQueue, openTab } = useWorkspaceStore(
+    useShallow((s) => ({ productionQueue: s.productionQueue, openTab: s.openTab }))
+  );
 
   // Find all work order queue items assigned to this machine
   const machineQueue = (productionQueue || []).filter((item) => {

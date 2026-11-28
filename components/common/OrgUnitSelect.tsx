@@ -10,6 +10,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 export interface OrgUnitSelectValue {
   companyId: string;
@@ -43,7 +44,9 @@ export function OrgUnitSelect({
   const [open, setOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
 
-  const { companiesList, loadCompanies } = useWorkspaceStore();
+  const { companiesList, loadCompanies } = useWorkspaceStore(
+    useShallow((s) => ({ companiesList: s.companiesList, loadCompanies: s.loadCompanies }))
+  );
 
   React.useEffect(() => {
     if (companiesList.length === 0) loadCompanies();

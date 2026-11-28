@@ -71,6 +71,7 @@ import {
   CustomerContractRecord,
   useWorkspaceStore,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { FieldCombobox } from "@/components/ui/field-combobox";
 
 interface CustomerOverviewTabProps {
@@ -171,7 +172,9 @@ export function CustomerOverviewTab({
     addCrmIndustryAsync,
     addNotification,
     upsertCustomer,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ crmIndustriesList: s.crmIndustriesList, isCrmIndustriesLoaded: s.isCrmIndustriesLoaded, isCrmIndustriesLoading: s.isCrmIndustriesLoading, loadCrmIndustries: s.loadCrmIndustries, addCrmIndustryAsync: s.addCrmIndustryAsync, addNotification: s.addNotification, upsertCustomer: s.upsertCustomer }))
+  );
 
   React.useEffect(() => {
     if (!isCrmIndustriesLoaded && !isCrmIndustriesLoading) {

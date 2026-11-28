@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "./DataGrid";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -35,7 +36,9 @@ interface SalesGridProps {
 
 export function SalesGrid({ type }: SalesGridProps) {
   const tCommon = useTranslations("Common");
-  const { updateGridStats, theme, openTab, deliveryActs, createDeliveryActFromOrder } = useWorkspaceStore();
+  const { updateGridStats, theme, openTab, deliveryActs, createDeliveryActFromOrder } = useWorkspaceStore(
+    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, openTab: s.openTab, deliveryActs: s.deliveryActs, createDeliveryActFromOrder: s.createDeliveryActFromOrder }))
+  );
   const isDark = theme === "dark";
 
   const { columns, rows } = useMemo(() => {

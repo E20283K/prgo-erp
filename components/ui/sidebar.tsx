@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/tooltip"
 import { PanelLeftIcon } from "lucide-react"
 import { useWorkspaceStore } from "@/store/workspaceStore"
+import { useShallow } from "zustand/react/shallow";
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -280,7 +281,9 @@ function SidebarTrigger({
 
 function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
   const { toggleSidebar, state } = useSidebar()
-  const { setSidebarWidth } = useWorkspaceStore()
+  const { setSidebarWidth } = useWorkspaceStore(
+    useShallow((s) => ({ setSidebarWidth: s.setSidebarWidth }))
+  )
   const [isResizing, setIsResizing] = React.useState(false)
   const isDraggingRef = React.useRef(false)
   const startXRef = React.useRef(0)

@@ -23,6 +23,7 @@ import { toggleAppFullscreen } from "@/lib/fullscreen";
 import { MODULE_NAV } from "@/lib/modules";
 import { isAdminRole } from "@/lib/userRole";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { resolveActiveComponent } from "@/lib/dev/componentRegistry";
 import { useSourceLineCount } from "@/lib/dev/useSourceLineCount";
 import {
@@ -124,7 +125,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     currentUser,
     navBadges,
     loadNavBadges,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ activeModule: s.activeModule, currentSubModule: s.currentSubModule, setActiveModule: s.setActiveModule, setModule: s.setModule, openTab: s.openTab, setCommandOpen: s.setCommandOpen, theme: s.theme, setTheme: s.setTheme, toggleTheme: s.toggleTheme, setAiChatOpen: s.setAiChatOpen, showStatusBar: s.showStatusBar, setShowStatusBar: s.setShowStatusBar, isInspectorActive: s.isInspectorActive, setInspectorActive: s.setInspectorActive, lastInspectedElement: s.lastInspectedElement, tabs: s.tabs, activeTabId: s.activeTabId, currentUser: s.currentUser, navBadges: s.navBadges, loadNavBadges: s.loadNavBadges }))
+  );
 
   // Badge'lar: ochilganda, har daqiqada, oyna fokusga qaytganda va bo'lim almashganda yangilanadi
   React.useEffect(() => {

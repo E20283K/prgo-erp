@@ -49,6 +49,7 @@ import {
 } from "lucide-react";
 import { useTaskStore, TaskItem, TaskStatus, TaskPriority, TaskRoleCategory } from "@/store/taskStore";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import {
   ASSIGNEE_COMBOBOX_OPTIONS,
   ERP_ENTITY_COMBOBOX_OPTIONS,
@@ -89,7 +90,9 @@ export function TaskDetailDialog() {
     addChecklistItem,
   } = useTaskStore();
 
-  const { openTab, currentUser } = useWorkspaceStore();
+  const { openTab, currentUser } = useWorkspaceStore(
+    useShallow((s) => ({ openTab: s.openTab, currentUser: s.currentUser }))
+  );
 
   const task = tasks.find((t) => t.id === selectedTaskId);
   const [newChecklistText, setNewChecklistText] = useState("");

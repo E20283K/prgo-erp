@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { useWorkspaceStore, type CrmCustomerRecord } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import {
   Search,
   Send,
@@ -217,7 +218,9 @@ export function TelegramInbox() {
     users,
     isUsersLoading,
     fetchUsers,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ openTab: s.openTab, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, suppliers: s.suppliers, loadSuppliers: s.loadSuppliers, addNotification: s.addNotification, activeTelegramChatId: s.activeTelegramChatId, setActiveTelegramChatId: s.setActiveTelegramChatId, users: s.users, isUsersLoading: s.isUsersLoading, fetchUsers: s.fetchUsers }))
+  );
 
   const [chats, setChats] = useState<TelegramChatListItem[]>([]);
   const [activeChat, setActiveChat] = useState<TelegramChatListItem | null>(null);

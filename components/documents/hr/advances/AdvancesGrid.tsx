@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,7 +35,9 @@ function currentPeriod(): string {
 }
 
 export function AdvancesGrid() {
-  const { theme, updateGridStats, addNotification } = useWorkspaceStore();
+  const { theme, updateGridStats, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, updateGridStats: s.updateGridStats, addNotification: s.addNotification }))
+  );
   const isDark = theme === "dark";
 
   const [data, setData] = useState<EmployeeAdvanceRecord[]>([]);

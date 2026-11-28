@@ -5,6 +5,7 @@ import { PlantRecord } from "../types";
 import { MachineRecord } from "@/components/documents/machine/types";
 import { DepartmentRecord } from "@/components/documents/hr/types";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -27,7 +28,9 @@ export function PlantDepartmentsTab({ plant }: PlantDepartmentsTabProps) {
     departmentsList,
     setDepartmentsList,
     openTab,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ machines: s.machines, loadMachines: s.loadMachines, departmentsList: s.departmentsList, setDepartmentsList: s.setDepartmentsList, openTab: s.openTab }))
+  );
 
   const [isLoadingHr, setIsLoadingHr] = useState(false);
 

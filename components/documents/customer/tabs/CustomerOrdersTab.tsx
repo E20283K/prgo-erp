@@ -35,6 +35,7 @@ import {
   useWorkspaceStore,
   CrmCustomerRecord,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 
 const DataEditor = dynamic(
@@ -111,7 +112,9 @@ export function CustomerOrdersTab({
     warehouseShipments,
     openTab,
     theme,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ productionQueue: s.productionQueue, isProductionQueueLoading: s.isProductionQueueLoading, deliveryActs: s.deliveryActs, isFinanceLoading: s.isFinanceLoading, finishedGoods: s.finishedGoods, isFinishedGoodsLoading: s.isFinishedGoodsLoading, warehouseShipments: s.warehouseShipments, openTab: s.openTab, theme: s.theme }))
+  );
   const isDark = theme === "dark";
   const isLoading = Boolean(isProductionQueueLoading || isFinishedGoodsLoading || isFinanceLoading);
 

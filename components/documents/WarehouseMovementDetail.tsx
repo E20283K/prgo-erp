@@ -20,6 +20,7 @@ import {
   WarehouseMovementRecord,
   WarehouseStockRecord,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,7 +96,9 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
     closeTab,
     addNotification,
     theme,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ warehouseStock: s.warehouseStock, warehousesList: s.warehousesList, loadWarehouses: s.loadWarehouses, employees: s.employees, upsertWarehouseMovementAsync: s.upsertWarehouseMovementAsync, replaceTabId: s.replaceTabId, setTabUnsaved: s.setTabUnsaved, closeTab: s.closeTab, addNotification: s.addNotification, theme: s.theme }))
+  );
 
   const isDark = theme === "dark";
 

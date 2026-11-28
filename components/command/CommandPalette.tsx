@@ -12,6 +12,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { MODULE_NAV } from "@/lib/modules";
 import { getNextWorkOrderNo } from "@/components/documents/work-order/utils/workOrderNumbering";
 import { toggleAppFullscreen } from "@/lib/fullscreen";
@@ -100,7 +101,9 @@ export function CommandPalette() {
     toggleStatusBar,
     isInspectorActive,
     toggleInspectorMode,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ isCommandOpen: s.isCommandOpen, setCommandOpen: s.setCommandOpen, activeModule: s.activeModule, setActiveModule: s.setActiveModule, setModule: s.setModule, tabs: s.tabs, activeTabId: s.activeTabId, setActiveTab: s.setActiveTab, closeTab: s.closeTab, openTab: s.openTab, theme: s.theme, toggleTheme: s.toggleTheme, logout: s.logout, notifications: s.notifications, setNotifPanelOpen: s.setNotifPanelOpen, setAiChatOpen: s.setAiChatOpen, showStatusBar: s.showStatusBar, toggleStatusBar: s.toggleStatusBar, isInspectorActive: s.isInspectorActive, toggleInspectorMode: s.toggleInspectorMode }))
+  );
 
   const handleSelectModule = (modId: string) => {
     const mod = MODULE_NAV.find((m) => m.id === modId);

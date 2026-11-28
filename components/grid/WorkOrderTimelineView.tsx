@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { OrderRow } from "./DataGrid";
 import { openWorkOrderTab } from "./openWorkOrderTab";
@@ -279,7 +280,9 @@ export function WorkOrderTimelineView({
   const t = useTranslations("WorkOrderTimeline");
   const localeCode = useLocale();
   const dfLocale = LOCALE_MAP[localeCode] || enUS;
-  const { openTab, theme: currentTheme } = useWorkspaceStore();
+  const { openTab, theme: currentTheme } = useWorkspaceStore(
+    useShallow((s) => ({ openTab: s.openTab, theme: s.theme }))
+  );
   const isDark = currentTheme === "dark";
   const ThemeWrapper = isDark ? WillowDark : Willow;
 

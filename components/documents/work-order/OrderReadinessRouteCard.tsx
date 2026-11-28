@@ -51,6 +51,7 @@ import {
   ReadinessCheckKey,
   GateAuditRecord,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface OrderReadinessRouteCardProps {
   workOrderId: string;
@@ -87,7 +88,9 @@ export function OrderReadinessRouteCard({
     setModule,
     upsertProductionQueueItem,
     currentUser,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ productionQueue: s.productionQueue, toggleReadinessCheck: s.toggleReadinessCheck, setProductionStage: s.setProductionStage, openTab: s.openTab, setLevel3Tab: s.setLevel3Tab, setModule: s.setModule, upsertProductionQueueItem: s.upsertProductionQueueItem, currentUser: s.currentUser }))
+  );
 
   const floorOperator = isFloorOperator(currentUser);
   const canEditGate = (key: ReadinessCheckKey) =>

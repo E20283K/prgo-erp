@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import type { TelegramChat } from "@/db/schema";
 
 interface SendToTelegramModalProps {
@@ -54,7 +55,9 @@ export function SendToTelegramModal({
   status,
   artworkUrl,
 }: SendToTelegramModalProps) {
-  const { addNotification, openTab } = useWorkspaceStore();
+  const { addNotification, openTab } = useWorkspaceStore(
+    useShallow((s) => ({ addNotification: s.addNotification, openTab: s.openTab }))
+  );
 
   const [linkedChat, setLinkedChat] = useState<TelegramChat | null>(null);
   const [checkingChat, setCheckingChat] = useState<boolean>(false);

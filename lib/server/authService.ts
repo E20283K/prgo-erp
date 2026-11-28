@@ -122,9 +122,37 @@ export async function createSession(
   return { token, expiresAt };
 }
 
+// Har bir API so'rovda sessiya ikki marta tekshiriladi (proxy + route ichidagi requireApiUser).
+// Qisqa muddatli kesh ikkinchi va keyingi DB so'rovlarini olib tashlaydi. globalThis — proxy va
+// route bundle'lari bitta jarayonda bitta keshni ko'rishi uchun.
+const SESSION_CACHE_TTL_MS = 10_000;
+const SESSION_CACHE_MAX = 2000;
+const sessionCacheHolder = globalThis as unknown as {
+  __pgSessionCache?: Map<string, { user: SanitizedUser; until: number }>;
+};
+const sessionCache = (sessionCacheHolder.__pgSessionCache ??= new Map());
+
 export async function validateSession(token: string): Promise<SanitizedUser | null> {
   if (!token) return null;
 
+  const cached = sessionCache.get(token);
+  if (cached) {
+    if (cached.until > Date.now()) return cached.user;
+    sessionCache.delete(token);
+  }
+
+  const user = await validateSessionFromDb(token);
+  if (user) {
+    if (sessionCache.size >= SESSION_CACHE_MAX) {
+      const oldest = sessionCache.keys().next().value;
+      if (oldest !== undefined) sessionCache.delete(oldest);
+    }
+    sessionCache.set(token, { user, until: Date.now() + SESSION_CACHE_TTL_MS });
+  }
+  return user;
+}
+
+async function validateSessionFromDb(token: string): Promise<SanitizedUser | null> {
   const now = new Date();
   const found = await db
     .select({
@@ -150,6 +178,7 @@ export async function validateSession(token: string): Promise<SanitizedUser | nu
 
 export async function destroySession(token: string): Promise<boolean> {
   if (!token) return false;
+  sessionCache.delete(token);
   await db.delete(userSessions).where(eq(userSessions.token, token));
   return true;
 }

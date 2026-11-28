@@ -4,6 +4,7 @@ import React, { useState, useRef } from "react";
 import { SystemUserRecord } from "../types";
 import { ROLE_TEMPLATES } from "../data";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { OrgUnitSelect } from "@/components/common/OrgUnitSelect";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -46,7 +47,9 @@ interface UserGeneralTabProps {
 }
 
 export function UserGeneralTab({ data, onChange }: UserGeneralTabProps) {
-  const { employees, plants, departmentsList, upsertUser } = useWorkspaceStore();
+  const { employees, plants, departmentsList, upsertUser } = useWorkspaceStore(
+    useShallow((s) => ({ employees: s.employees, plants: s.plants, departmentsList: s.departmentsList, upsertUser: s.upsertUser }))
+  );
   const [showPassword, setShowPassword] = useState(false);
 
   // Avatar upload and crop state

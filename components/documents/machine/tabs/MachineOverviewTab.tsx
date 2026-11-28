@@ -32,6 +32,7 @@ import {
   Image as ImageIcon,
 } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/utils";
 import { machineCostingGaps, type MachineCostingGap } from "../costingGaps";
 
@@ -70,7 +71,9 @@ export function MachineOverviewTab({
   onUploadImage,
   onOpenPreviewModal,
 }: MachineOverviewTabProps) {
-  const { companiesList, departmentsList, employees } = useWorkspaceStore();
+  const { companiesList, departmentsList, employees } = useWorkspaceStore(
+    useShallow((s) => ({ companiesList: s.companiesList, departmentsList: s.departmentsList, employees: s.employees }))
+  );
 
   // Deduce or determine selected companyId
   const effectiveCompanyId = useMemo(

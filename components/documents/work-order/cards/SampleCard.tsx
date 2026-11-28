@@ -43,6 +43,7 @@ import {
   SampleRevisionRecord,
 } from "../types";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { ComboboxSelect, type ComboboxOption } from "@/components/ui/combobox";
 
 const PAPER_CATEGORIES = ["Paper & Board", "Roll & Label", "Offcuts & Scraps"];
@@ -83,7 +84,9 @@ export function SampleCard({
   onRejectSample,
   className,
 }: SampleCardProps) {
-  const { currentUser } = useWorkspaceStore();
+  const { currentUser } = useWorkspaceStore(
+    useShallow((s) => ({ currentUser: s.currentUser }))
+  );
   const warehouseStock = useWorkspaceStore((s) => s.warehouseStock);
   const paperOptions = useMemo<ComboboxOption[]>(
     () =>

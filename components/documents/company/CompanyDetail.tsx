@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import {
   PlantRecord,
   createEmptyPlant,
@@ -65,7 +66,9 @@ export function CompanyDetail({ tab }: CompanyDetailProps) {
     setDepartmentsList,
     tradingSales,
     loadTradingData,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ companiesList: s.companiesList, loadCompanies: s.loadCompanies, upsertCompanyAsync: s.upsertCompanyAsync, plants: s.plants, fetchPlants: s.fetchPlants, upsertPlant: s.upsertPlant, savePlantToDb: s.savePlantToDb, setTabUnsaved: s.setTabUnsaved, updateTabData: s.updateTabData, closeTab: s.closeTab, addNotification: s.addNotification, machines: s.machines, loadMachines: s.loadMachines, departmentsList: s.departmentsList, setDepartmentsList: s.setDepartmentsList, tradingSales: s.tradingSales, loadTradingData: s.loadTradingData }))
+  );
 
   useEffect(() => {
     if (companiesList.length === 0 && loadCompanies) {

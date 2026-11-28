@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { DocumentHeader } from "@/components/documents/common/DocumentShell";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,9 @@ export function TradingSettlementDetail({ tab }: { tab: DocumentTab }) {
     loadCrmCustomers,
     loadTradingData,
     recordTradingPaymentAsync,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ clientSettlements: s.clientSettlements, addNotification: s.addNotification, theme: s.theme, tradingSettlements: s.tradingSettlements, tradingYttEntities: s.tradingYttEntities, companiesList: s.companiesList, loadCompanies: s.loadCompanies, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, loadTradingData: s.loadTradingData, recordTradingPaymentAsync: s.recordTradingPaymentAsync }))
+  );
   const isDark = theme === "dark";
   const rawData = tab.documentData || {};
 

@@ -41,6 +41,7 @@ import {
 
 import { useTaskStore, TaskItem, TaskStatus, TaskPriority, TaskRoleCategory } from "@/store/taskStore";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "./DataGrid";
 import {
@@ -73,7 +74,9 @@ export function TaskGrid() {
     setTaskStatus,
   } = useTaskStore();
 
-  const { theme, updateGridStats, currentUser } = useWorkspaceStore();
+  const { theme, updateGridStats, currentUser } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, updateGridStats: s.updateGridStats, currentUser: s.currentUser }))
+  );
   const isDark = theme === "dark";
 
   // DataEditor ref & selection

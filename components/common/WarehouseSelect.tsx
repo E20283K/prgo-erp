@@ -15,6 +15,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 export interface WarehouseItem {
   id: string;
@@ -75,7 +76,7 @@ function WarehouseRow({
     >
       <div className="flex items-center gap-1.5 min-w-0">
         <Warehouse className="size-3 text-muted-foreground shrink-0" />
-        <span className="truncate">{wh.companyName}</span>
+        <span className="truncate">{wh.fullLabel}</span>
       </div>
       {isCurrent && <Check className="size-3 text-primary shrink-0 ml-1" />}
     </Button>
@@ -93,8 +94,9 @@ export function WarehouseSelect({
   const [open, setOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
 
-  const { companiesList, warehousesList, loadCompanies, loadWarehouses } =
-    useWorkspaceStore();
+  const { companiesList, warehousesList, loadCompanies, loadWarehouses } = useWorkspaceStore(
+    useShallow((s) => ({ companiesList: s.companiesList, warehousesList: s.warehousesList, loadCompanies: s.loadCompanies, loadWarehouses: s.loadWarehouses }))
+  );
 
   React.useEffect(() => {
     if (companiesList.length === 0) {
@@ -124,7 +126,8 @@ export function WarehouseSelect({
               branchId: w.branchId ?? null,
               companyId: company.id,
               companyName: company.name,
-              fullLabel: company.name,
+              // Kompaniyada bir nechta ombor bo'lishi mumkin — qoldiq ombor nomi bo'yicha yuritiladi
+              fullLabel: `${company.name} · ${w.name}`,
             })
           ),
       }))

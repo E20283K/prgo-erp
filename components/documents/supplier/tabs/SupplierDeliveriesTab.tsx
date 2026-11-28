@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import type { SupplierRecord } from "@/lib/server/supplierService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 
 const DataEditor = dynamic(
@@ -43,7 +44,9 @@ interface SupplierDeliveriesTabProps {
 }
 
 export function SupplierDeliveriesTab({ supplier }: SupplierDeliveriesTabProps) {
-  const { warehouseReceipts, openTab, theme } = useWorkspaceStore();
+  const { warehouseReceipts, openTab, theme } = useWorkspaceStore(
+    useShallow((s) => ({ warehouseReceipts: s.warehouseReceipts, openTab: s.openTab, theme: s.theme }))
+  );
   const isDark = theme === "dark";
 
   // Filter matched warehouse receipts

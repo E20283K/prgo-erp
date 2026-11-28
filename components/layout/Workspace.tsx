@@ -1,8 +1,10 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useWorkspaceStore, DocumentTab } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { X, FileText, Table, Plus, ChevronDown, Check, Layers, Trash2, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -38,41 +40,46 @@ import {
 } from "@/components/ui/tooltip";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { WorkOrderDetail } from "@/components/documents/WorkOrderDetail";
-import { ProductSpecDetail } from "@/components/documents/ProductSpecDetail";
-import { DeliveryActDetail } from "@/components/documents/DeliveryActDetail";
-import { CustomerDetail } from "@/components/documents/CustomerDetail";
-import { SupplierDetail } from "@/components/documents/SupplierDetail";
-import { WarehouseReceiptDetail } from "@/components/documents/WarehouseReceiptDetail";
-import { WarehouseShipmentDetail } from "@/components/documents/WarehouseShipmentDetail";
-import { WarehouseMovementDetail } from "@/components/documents/WarehouseMovementDetail";
-import { WarehouseProductionIssueDetail } from "@/components/documents/WarehouseProductionIssueDetail";
-import { WarehouseWriteOffDetail } from "@/components/documents/WarehouseWriteOffDetail";
-import { WarehouseInventoryDetail } from "@/components/documents/WarehouseInventoryDetail";
-import { PlanningSlotDetail } from "@/components/documents/PlanningSlotDetail";
-import { MachineDetail } from "@/components/documents/MachineDetail";
-import { WarehouseStockDetail } from "@/components/documents/WarehouseStockDetail";
-import { PlantDetail } from "@/components/documents/PlantDetail";
-import { CompanyDetail } from "@/components/documents/company/CompanyDetail";
-import { TariffDetail } from "@/components/documents/TariffDetail";
-import { UserDetail } from "@/components/documents/UserDetail";
-import { EmployeeDetail } from "@/components/documents/hr/employees/EmployeeDetail";
-import { DepartmentDetail } from "@/components/documents/hr/departments/DepartmentDetail";
-import { PositionDetail } from "@/components/documents/hr/positions/PositionDetail";
-import { ShiftDetail } from "@/components/documents/hr/shifts/ShiftDetail";
-import { PayrollDetail } from "@/components/documents/hr/payroll/PayrollDetail";
-import { TradingSaleDetail } from "@/components/documents/trading/TradingSaleDetail";
-import { TradingOrderDetail } from "@/components/documents/trading/TradingOrderDetail";
-import { TradingSettlementDetail } from "@/components/documents/trading/TradingSettlementDetail";
-import { TradingImportDetail } from "@/components/documents/trading/TradingImportDetail";
-import { TradingCatalogDetail } from "@/components/documents/trading/TradingCatalogDetail";
-import { TradingYttLimitDetail } from "@/components/documents/trading/TradingYttLimitDetail";
-
 import { TabContentWrapper } from "./TabContentWrapper";
 import { RegistryGridRenderer } from "./RegistryGridRenderer";
 import { isDocumentViewType, type DocumentViewType } from "@/lib/workspace/viewRoutes";
 import { NotificationPanel } from "./NotificationPanel";
 import { UserNav } from "./UserNav";
+
+function DocLoading() {
+  return <div className="h-full w-full bg-background" />;
+}
+
+const WorkOrderDetail = dynamic(() => import("@/components/documents/WorkOrderDetail").then((m) => m.WorkOrderDetail), { ssr: false, loading: DocLoading });
+const ProductSpecDetail = dynamic(() => import("@/components/documents/ProductSpecDetail").then((m) => m.ProductSpecDetail), { ssr: false, loading: DocLoading });
+const DeliveryActDetail = dynamic(() => import("@/components/documents/DeliveryActDetail").then((m) => m.DeliveryActDetail), { ssr: false, loading: DocLoading });
+const CustomerDetail = dynamic(() => import("@/components/documents/CustomerDetail").then((m) => m.CustomerDetail), { ssr: false, loading: DocLoading });
+const SupplierDetail = dynamic(() => import("@/components/documents/SupplierDetail").then((m) => m.SupplierDetail), { ssr: false, loading: DocLoading });
+const WarehouseReceiptDetail = dynamic(() => import("@/components/documents/WarehouseReceiptDetail").then((m) => m.WarehouseReceiptDetail), { ssr: false, loading: DocLoading });
+const WarehouseShipmentDetail = dynamic(() => import("@/components/documents/WarehouseShipmentDetail").then((m) => m.WarehouseShipmentDetail), { ssr: false, loading: DocLoading });
+const WarehouseMovementDetail = dynamic(() => import("@/components/documents/WarehouseMovementDetail").then((m) => m.WarehouseMovementDetail), { ssr: false, loading: DocLoading });
+const WarehouseProductionIssueDetail = dynamic(() => import("@/components/documents/WarehouseProductionIssueDetail").then((m) => m.WarehouseProductionIssueDetail), { ssr: false, loading: DocLoading });
+const WarehouseWriteOffDetail = dynamic(() => import("@/components/documents/WarehouseWriteOffDetail").then((m) => m.WarehouseWriteOffDetail), { ssr: false, loading: DocLoading });
+const WarehouseInventoryDetail = dynamic(() => import("@/components/documents/WarehouseInventoryDetail").then((m) => m.WarehouseInventoryDetail), { ssr: false, loading: DocLoading });
+const PlanningSlotDetail = dynamic(() => import("@/components/documents/PlanningSlotDetail").then((m) => m.PlanningSlotDetail), { ssr: false, loading: DocLoading });
+const MachineDetail = dynamic(() => import("@/components/documents/MachineDetail").then((m) => m.MachineDetail), { ssr: false, loading: DocLoading });
+const WarehouseStockDetail = dynamic(() => import("@/components/documents/WarehouseStockDetail").then((m) => m.WarehouseStockDetail), { ssr: false, loading: DocLoading });
+const PlantDetail = dynamic(() => import("@/components/documents/PlantDetail").then((m) => m.PlantDetail), { ssr: false, loading: DocLoading });
+const CompanyDetail = dynamic(() => import("@/components/documents/company/CompanyDetail").then((m) => m.CompanyDetail), { ssr: false, loading: DocLoading });
+const TariffDetail = dynamic(() => import("@/components/documents/TariffDetail").then((m) => m.TariffDetail), { ssr: false, loading: DocLoading });
+const UserDetail = dynamic(() => import("@/components/documents/UserDetail").then((m) => m.UserDetail), { ssr: false, loading: DocLoading });
+const EmployeeDetail = dynamic(() => import("@/components/documents/hr/employees/EmployeeDetail").then((m) => m.EmployeeDetail), { ssr: false, loading: DocLoading });
+const DepartmentDetail = dynamic(() => import("@/components/documents/hr/departments/DepartmentDetail").then((m) => m.DepartmentDetail), { ssr: false, loading: DocLoading });
+const PositionDetail = dynamic(() => import("@/components/documents/hr/positions/PositionDetail").then((m) => m.PositionDetail), { ssr: false, loading: DocLoading });
+const ShiftDetail = dynamic(() => import("@/components/documents/hr/shifts/ShiftDetail").then((m) => m.ShiftDetail), { ssr: false, loading: DocLoading });
+const PayrollDetail = dynamic(() => import("@/components/documents/hr/payroll/PayrollDetail").then((m) => m.PayrollDetail), { ssr: false, loading: DocLoading });
+const TradingSaleDetail = dynamic(() => import("@/components/documents/trading/TradingSaleDetail").then((m) => m.TradingSaleDetail), { ssr: false, loading: DocLoading });
+const TradingOrderDetail = dynamic(() => import("@/components/documents/trading/TradingOrderDetail").then((m) => m.TradingOrderDetail), { ssr: false, loading: DocLoading });
+const TradingSettlementDetail = dynamic(() => import("@/components/documents/trading/TradingSettlementDetail").then((m) => m.TradingSettlementDetail), { ssr: false, loading: DocLoading });
+const TradingImportDetail = dynamic(() => import("@/components/documents/trading/TradingImportDetail").then((m) => m.TradingImportDetail), { ssr: false, loading: DocLoading });
+const TradingCatalogDetail = dynamic(() => import("@/components/documents/trading/TradingCatalogDetail").then((m) => m.TradingCatalogDetail), { ssr: false, loading: DocLoading });
+const TradingYttLimitDetail = dynamic(() => import("@/components/documents/trading/TradingYttLimitDetail").then((m) => m.TradingYttLimitDetail), { ssr: false, loading: DocLoading });
+
 
 // Document tab type → view. Keyed like DOCUMENT_VIEWS in lib/workspace/viewRoutes.ts;
 // the Record type makes a missing tab type a compile error.
@@ -127,7 +134,9 @@ export function Workspace({ children }: { children: React.ReactNode }) {
     currentModule,
     isCreateWorkOrderOpen,
     setCreateWorkOrderOpen,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ tabs: s.tabs, activeTabId: s.activeTabId, setActiveTab: s.setActiveTab, closeTab: s.closeTab, requestCloseTab: s.requestCloseTab, tabToConfirmClose: s.tabToConfirmClose, setTabToConfirmClose: s.setTabToConfirmClose, setTabUnsaved: s.setTabUnsaved, closeSavedTabs: s.closeSavedTabs, closeAllDocumentTabs: s.closeAllDocumentTabs, openTab: s.openTab, activeModule: s.activeModule, currentModule: s.currentModule, isCreateWorkOrderOpen: s.isCreateWorkOrderOpen, setCreateWorkOrderOpen: s.setCreateWorkOrderOpen }))
+  );
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
   const tabBarRef = React.useRef<HTMLDivElement>(null);

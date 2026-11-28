@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { DepartmentRecord } from "../types";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { generateNextCode } from "@/lib/utils";
@@ -24,8 +25,9 @@ import { Badge } from "@/components/ui/badge";
 import { Building2, Plus, Search, RefreshCw, Printer, ExternalLink, CheckCircle2 } from "lucide-react";
 
 export function DepartmentsGrid() {
-  const { theme, openTab, departmentsList, upsertDepartment, updateGridStats, addNotification } =
-    useWorkspaceStore();
+  const { theme, openTab, departmentsList, upsertDepartment, updateGridStats, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, openTab: s.openTab, departmentsList: s.departmentsList, upsertDepartment: s.upsertDepartment, updateGridStats: s.updateGridStats, addNotification: s.addNotification }))
+  );
 
   const isDark = theme === "dark";
   const [data, setData] = useState<DepartmentRecord[]>([]);

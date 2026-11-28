@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import type { WorkOrderTelegramMeta } from "@/db/schema";
 
 interface TelegramOrdersGroupModalProps {
@@ -111,7 +112,9 @@ export function TelegramOrdersGroupModal({
   telegramMeta,
   onSuccess,
 }: TelegramOrdersGroupModalProps) {
-  const { addNotification } = useWorkspaceStore();
+  const { addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ addNotification: s.addNotification }))
+  );
 
   const [chats, setChats] = useState<ChatOption[]>([]);
   const [loadingChats, setLoadingChats] = useState(false);

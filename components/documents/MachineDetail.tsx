@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { MachineRecord, MachineStatus } from "./machine/types";
 import { getCleanBlankMachine } from "./machine/cleanBlankMachine";
 import { machineCostingGaps } from "./machine/costingGaps";
@@ -110,7 +111,9 @@ export function MachineDetail({ tab }: MachineDetailProps) {
     updateTabData,
     openTab,
     addNotification,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ machines: s.machines, upsertMachineAsync: s.upsertMachineAsync, loadMachines: s.loadMachines, companiesList: s.companiesList, loadCompanies: s.loadCompanies, plants: s.plants, fetchPlants: s.fetchPlants, departmentsList: s.departmentsList, loadDepartments: s.loadDepartments, setDepartmentsList: s.setDepartmentsList, employees: s.employees, loadEmployees: s.loadEmployees, setTabUnsaved: s.setTabUnsaved, updateTabData: s.updateTabData, openTab: s.openTab, addNotification: s.addNotification }))
+  );
 
   // Make sure machines, plants, companies, departments and employees are loaded
   useEffect(() => {

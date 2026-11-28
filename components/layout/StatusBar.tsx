@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { getModule } from "@/lib/modules";
 import {
   buildViewContextLines,
@@ -94,7 +95,9 @@ export function StatusBar() {
     isInspectorActive,
     toggleInspectorMode,
     lastInspectedElement,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ tabs: s.tabs, activeTabId: s.activeTabId, activeModule: s.activeModule, currentSubModule: s.currentSubModule, setShowStatusBar: s.setShowStatusBar, isInspectorActive: s.isInspectorActive, toggleInspectorMode: s.toggleInspectorMode, lastInspectedElement: s.lastInspectedElement }))
+  );
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const r = resolveActiveComponent(activeTab, activeModule, currentSubModule);

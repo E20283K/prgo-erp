@@ -86,6 +86,7 @@ import {
 import "@glideapps/glide-data-grid/dist/index.css";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { useWorkspaceStore, DocumentTab, generateNextMaterialSku } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { 
   DocumentHeader, 
   DocumentSidebar, 
@@ -210,7 +211,9 @@ export function ProductSpecDetail({ tab }: { tab: DocumentTab }) {
     fetchTariffs,
     loadWarehouseStock,
     loadMachines,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ setTabUnsaved: s.setTabUnsaved, closeTab: s.closeTab, setLevel3Tab: s.setLevel3Tab, theme: s.theme, upsertMasterSpecification: s.upsertMasterSpecification, upsertSpecificationAsync: s.upsertSpecificationAsync, deleteSpecificationAsync: s.deleteSpecificationAsync, replaceTabId: s.replaceTabId, addNotification: s.addNotification, openTab: s.openTab, machines: s.machines, warehouseStock: s.warehouseStock, tariffs: s.tariffs, fetchTariffs: s.fetchTariffs, loadWarehouseStock: s.loadWarehouseStock, loadMachines: s.loadMachines }))
+  );
   const isDark = theme === "dark";
   const data = tab.documentData || {};
   const dims = data.dimensions || {};

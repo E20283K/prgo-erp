@@ -33,6 +33,7 @@ import {
   Boxes,
 } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { TradingCatalogItemRecord, TradingSaleRecord } from "@/components/documents/trading/types";
 
 interface PickTradingCatalogDialogProps {
@@ -65,7 +66,9 @@ export function PickTradingCatalogDialog({
     tradingCatalog = [],
     tradingSales = [],
     loadTradingData,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ tradingCatalog: s.tradingCatalog, tradingSales: s.tradingSales, loadTradingData: s.loadTradingData }))
+  );
 
   const [activeTab, setActiveTab] = useState<"catalog" | "packages">("catalog");
   const [searchQuery, setSearchQuery] = useState("");

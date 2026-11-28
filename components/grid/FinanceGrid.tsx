@@ -17,6 +17,7 @@ import {
   useWorkspaceStore,
   ClientSettlementRecord,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "./DataGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,7 +77,9 @@ export function FinanceGrid({ type }: FinanceGridProps) {
     loadProductionQueue,
     openTab,
     setLevel3Tab,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, clientSettlements: s.clientSettlements, crmCustomers: s.crmCustomers, recordClientPayment: s.recordClientPayment, recordPaymentAsync: s.recordPaymentAsync, loadFinanceData: s.loadFinanceData, isFinanceLoading: s.isFinanceLoading, deliveryActs: s.deliveryActs, productionQueue: s.productionQueue, loadProductionQueue: s.loadProductionQueue, openTab: s.openTab, setLevel3Tab: s.setLevel3Tab }))
+  );
 
   const isDark = theme === "dark";
 

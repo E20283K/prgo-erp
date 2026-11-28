@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { PayrollRecord } from "../types";
 import {
   DocumentHeader,
@@ -35,8 +36,9 @@ interface PayrollDetailProps {
 }
 
 export function PayrollDetail({ tab }: PayrollDetailProps) {
-  const { payrolls, upsertPayroll, setTabUnsaved, updateTabData, closeTab, addNotification } =
-    useWorkspaceStore();
+  const { payrolls, upsertPayroll, setTabUnsaved, updateTabData, closeTab, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ payrolls: s.payrolls, upsertPayroll: s.upsertPayroll, setTabUnsaved: s.setTabUnsaved, updateTabData: s.updateTabData, closeTab: s.closeTab, addNotification: s.addNotification }))
+  );
 
   const payId = useMemo(() => {
     if (tab.documentData?.id) return tab.documentData.id;

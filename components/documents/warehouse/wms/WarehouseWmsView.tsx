@@ -12,6 +12,7 @@ import {
   WmsDrawTool,
 } from "./types";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -77,7 +78,9 @@ const WmsContextGrid = dynamic(
 );
 
 export function WarehouseWmsView({ tab }: { tab?: any } = {}) {
-  const { warehousesList, warehouseStock, finishedGoods, loadWarehouses } = useWorkspaceStore();
+  const { warehousesList, warehouseStock, finishedGoods, loadWarehouses } = useWorkspaceStore(
+    useShallow((s) => ({ warehousesList: s.warehousesList, warehouseStock: s.warehouseStock, finishedGoods: s.finishedGoods, loadWarehouses: s.loadWarehouses }))
+  );
 
   const docData = tab?.documentData;
   const targetWarehouseId = docData?.targetWarehouseId;

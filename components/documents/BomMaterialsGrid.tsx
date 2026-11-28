@@ -96,6 +96,7 @@ import {
 } from "lucide-react";
 
 import { useWorkspaceStore, WarehouseStockRecord } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { toast } from "@/components/ui/toast";
@@ -350,7 +351,9 @@ export function BomMaterialsGrid({
     loadSuppliers,
     masterSpecifications,
     loadSpecificationsAsync,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, setTabUnsaved: s.setTabUnsaved, updateGridStats: s.updateGridStats, warehouseStock: s.warehouseStock, loadWarehouseStock: s.loadWarehouseStock, suppliers: s.suppliers, loadSuppliers: s.loadSuppliers, masterSpecifications: s.masterSpecifications, loadSpecificationsAsync: s.loadSpecificationsAsync }))
+  );
   const isDark = theme === "dark";
   const [isSpecPickerOpen, setIsSpecPickerOpen] = useState(false);
   const [isSpisanieDialogOpen, setIsSpisanieDialogOpen] = useState(false);

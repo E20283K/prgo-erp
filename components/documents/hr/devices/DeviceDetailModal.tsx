@@ -16,6 +16,7 @@ import { ComboboxSelect } from "@/components/ui/combobox";
 import { OrgUnitSelect, type OrgUnitSelectValue } from "@/components/common/OrgUnitSelect";
 import { BiometricDeviceRecord } from "../types";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import {
   Server,
   Activity,
@@ -48,7 +49,9 @@ export function DeviceDetailModal({
   device,
   onSaved,
 }: DeviceDetailModalProps) {
-  const { upsertBiometricDevice, addNotification } = useWorkspaceStore();
+  const { upsertBiometricDevice, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ upsertBiometricDevice: s.upsertBiometricDevice, addNotification: s.addNotification }))
+  );
 
   const [branchesList, setBranchesList] = useState<BranchItem[]>([]);
   const [connectionMode, setConnectionMode] = useState<"isup" | "isapi">("isup");

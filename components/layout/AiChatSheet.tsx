@@ -35,6 +35,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceStore, DocumentTab } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations, useLocale } from "next-intl";
 import {
   CopilotMessage,
@@ -82,7 +83,9 @@ export function AiChatSheet() {
     activeModule,
     currentSubModule,
     currentUser,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ isAiChatOpen: s.isAiChatOpen, setAiChatOpen: s.setAiChatOpen, openTab: s.openTab, setActiveModule: s.setActiveModule, setModule: s.setModule, tabs: s.tabs, activeTabId: s.activeTabId, activeModule: s.activeModule, currentSubModule: s.currentSubModule, currentUser: s.currentUser }))
+  );
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 

@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 
 import { useWorkspaceStore, generateNextMaterialSku } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { ReturnOffcutDialog } from "./ReturnOffcutDialog";
 import { PendingFgReceiptsDialog } from "@/components/documents/warehouse/dialogs/PendingFgReceiptsDialog";
 import { DispatchManifestDialog } from "@/components/documents/warehouse/dialogs/DispatchManifestDialog";
@@ -172,7 +173,9 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     dispatchManifests,
     loadDispatchManifests,
     activeCompanyId,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, warehouseShipments: s.warehouseShipments, warehouseStock: s.warehouseStock, warehouseMovements: s.warehouseMovements, warehouseReceipts: s.warehouseReceipts, warehousesList: s.warehousesList, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync, finishedGoods: s.finishedGoods, inventoryCounts: s.inventoryCounts, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, loadWarehouseStock: s.loadWarehouseStock, loadWarehouseMovements: s.loadWarehouseMovements, loadWarehouseReceipts: s.loadWarehouseReceipts, loadWarehouseShipments: s.loadWarehouseShipments, loadWarehouses: s.loadWarehouses, loadFinishedGoods: s.loadFinishedGoods, loadInventoryCounts: s.loadInventoryCounts, upsertWarehouseStockAsync: s.upsertWarehouseStockAsync, upsertWarehouseMovementAsync: s.upsertWarehouseMovementAsync, upsertWarehouseReceiptAsync: s.upsertWarehouseReceiptAsync, upsertWarehouseShipmentAsync: s.upsertWarehouseShipmentAsync, upsertWarehouseAsync: s.upsertWarehouseAsync, upsertFinishedGoodAsync: s.upsertFinishedGoodAsync, upsertInventoryCountAsync: s.upsertInventoryCountAsync, upsertWarehouseStock: s.upsertWarehouseStock, addWarehouseShipment: s.addWarehouseShipment, updateWarehouseShipmentStatus: s.updateWarehouseShipmentStatus, deliveryActs: s.deliveryActs, openTab: s.openTab, productionQueue: s.productionQueue, loadProductionQueue: s.loadProductionQueue, isProductionQueueLoading: s.isProductionQueueLoading, isWarehouseStockLoading: s.isWarehouseStockLoading, pendingFinishedGoodsReceipts: s.pendingFinishedGoodsReceipts, loadPendingFinishedGoods: s.loadPendingFinishedGoods, dispatchManifests: s.dispatchManifests, loadDispatchManifests: s.loadDispatchManifests, activeCompanyId: s.activeCompanyId }))
+  );
   const isDark = theme === "dark";
 
   const [rowsData, setRowsData] = useState<any[]>([]);

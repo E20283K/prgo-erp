@@ -21,6 +21,7 @@ import {
   DeliveryActRecord,
   DeliveryActItem,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -92,7 +93,9 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
     carriersList,
     loadCarriers,
     upsertCarrierAsync,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ deliveryActs: s.deliveryActs, warehouseShipments: s.warehouseShipments, clientSettlements: s.clientSettlements, upsertDeliveryAct: s.upsertDeliveryAct, saveDeliveryActAsync: s.saveDeliveryActAsync, postDeliveryAct: s.postDeliveryAct, replaceTabId: s.replaceTabId, setTabUnsaved: s.setTabUnsaved, setLevel3Tab: s.setLevel3Tab, openTab: s.openTab, setActiveModule: s.setActiveModule, setModule: s.setModule, theme: s.theme, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync }))
+  );
 
   const isDark = theme === "dark";
   const activeTab = tab.activeLevel3Tab || "overview";

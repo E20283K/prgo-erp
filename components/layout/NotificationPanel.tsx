@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceStore, AppNotification, NotifSeverity } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -369,7 +370,9 @@ function RulesSettingsView({ onBack }: RulesSettingsViewProps) {
     setActiveModule,
     setModule,
     setNotifPanelOpen,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ notificationRules: s.notificationRules, updateNotificationRules: s.updateNotificationRules, toastSoundConfig: s.toastSoundConfig, setToastSoundConfig: s.setToastSoundConfig, openTab: s.openTab, setActiveModule: s.setActiveModule, setModule: s.setModule, setNotifPanelOpen: s.setNotifPanelOpen }))
+  );
 
   const handleToggle = (key: keyof typeof notificationRules) => {
     updateNotificationRules({ [key]: !notificationRules[key] });
@@ -535,7 +538,9 @@ export function NotificationPanel() {
     setActiveModule,
     setModule,
     setActiveTelegramChatId,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ notifications: s.notifications, isNotifPanelOpen: s.isNotifPanelOpen, setNotifPanelOpen: s.setNotifPanelOpen, loadNotifications: s.loadNotifications, markNotificationRead: s.markNotificationRead, toggleNotificationRead: s.toggleNotificationRead, markAllRead: s.markAllRead, dismissNotification: s.dismissNotification, clearAllNotifications: s.clearAllNotifications, openTab: s.openTab, setActiveModule: s.setActiveModule, setModule: s.setModule, setActiveTelegramChatId: s.setActiveTelegramChatId }))
+  );
 
   const [activeFilter, setActiveFilter] = useState<"all" | "unread" | "critical">("all");
   const [showSettings, setShowSettings] = useState(false);

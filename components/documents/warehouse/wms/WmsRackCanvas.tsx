@@ -6,6 +6,7 @@ import { WmsRack, WmsBin, WmsBinItem } from "./types";
 import { Button } from "@/components/ui/button";
 import { Split, Combine } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface WmsRackCanvasProps {
   rack: WmsRack;
@@ -31,7 +32,9 @@ export function WmsRackCanvas({
   const containerRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 1100, height: 600 });
   const [multiSelectedBinIds, setMultiSelectedBinIds] = useState<string[]>([]);
-  const { theme } = useWorkspaceStore();
+  const { theme } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme }))
+  );
   const isDark = theme === "dark";
 
   useEffect(() => {

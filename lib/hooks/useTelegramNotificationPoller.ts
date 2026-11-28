@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface ChatState {
   unreadCount: number;
@@ -20,7 +21,9 @@ export function useTelegramNotificationPoller() {
     toastSoundConfig,
     notificationRules,
     addNotification,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ activeTabId: s.activeTabId, activeTelegramChatId: s.activeTelegramChatId, toastSoundConfig: s.toastSoundConfig, notificationRules: s.notificationRules, addNotification: s.addNotification }))
+  );
 
   const isInitialized = useRef(false);
   const knownChatsMap = useRef<Map<string, ChatState>>(new Map());

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/table";
 import { PackageCheck, CheckCircle2, Warehouse, Loader2 } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface PendingFgReceiptsDialogProps {
   open: boolean;
@@ -37,7 +38,9 @@ export function PendingFgReceiptsDialog({
     isPendingFgLoading,
     confirmFinishedGoodReceiptAsync,
     loadPendingFinishedGoods,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ pendingFinishedGoodsReceipts: s.pendingFinishedGoodsReceipts, isPendingFgLoading: s.isPendingFgLoading, confirmFinishedGoodReceiptAsync: s.confirmFinishedGoodReceiptAsync, loadPendingFinishedGoods: s.loadPendingFinishedGoods }))
+  );
 
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [shelfInputs, setShelfInputs] = useState<Record<string, string>>({});

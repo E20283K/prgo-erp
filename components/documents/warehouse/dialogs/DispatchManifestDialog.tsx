@@ -37,6 +37,7 @@ import {
   Send,
 } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface DispatchManifestDialogProps {
   open: boolean;
@@ -60,7 +61,9 @@ export function DispatchManifestDialog({
     carriersList = [],
     addNotification,
     activeCompanyId,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ warehouseShipments: s.warehouseShipments, upsertDispatchManifestAsync: s.upsertDispatchManifestAsync, dispatchManifests: s.dispatchManifests, carriersList: s.carriersList, addNotification: s.addNotification, activeCompanyId: s.activeCompanyId }))
+  );
 
   const [selectedShipmentIds, setSelectedShipmentIds] = useState<string[]>([]);
   const [vehiclePlate, setVehiclePlate] = useState("01 A 772 BB");

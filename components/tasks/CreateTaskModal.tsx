@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { useTaskStore, TaskRoleCategory, TaskPriority } from "@/store/taskStore";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/utils";
 
 // ─── Combobox Master Data with Lucide Icons (NO EMOJIS) ─────────────────────
@@ -127,7 +128,9 @@ export function CreateTaskModal() {
   const t = useTranslations("Tasks");
   const tCommon = useTranslations("Common");
   const { isCreateModalOpen, setCreateModalOpen, addTask, selectTask } = useTaskStore();
-  const { currentUser } = useWorkspaceStore();
+  const { currentUser } = useWorkspaceStore(
+    useShallow((s) => ({ currentUser: s.currentUser }))
+  );
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");

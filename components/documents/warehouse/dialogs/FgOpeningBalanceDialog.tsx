@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { FieldCombobox } from "@/components/ui/field-combobox";
 import { Loader2, Image as ImageIcon, Upload, X } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { pickFgWarehouses } from "@/components/documents/warehouse/utils/fgImport";
 
 interface FgOpeningBalanceDialogProps {
@@ -69,7 +70,9 @@ const UNIT_OPTIONS = [
 
 /** Ishlab chiqarish siklisiz, avvaldan mavjud tayyor mahsulotni omborga to'g'ridan-to'g'ri kirim qilish */
 export function FgOpeningBalanceDialog({ open, onOpenChange }: FgOpeningBalanceDialogProps) {
-  const { crmCustomers, warehousesList, finishedGoods, upsertFinishedGoodAsync, loadFinishedGoods } = useWorkspaceStore();
+  const { crmCustomers, warehousesList, finishedGoods, upsertFinishedGoodAsync, loadFinishedGoods } = useWorkspaceStore(
+    useShallow((s) => ({ crmCustomers: s.crmCustomers, warehousesList: s.warehousesList, finishedGoods: s.finishedGoods, upsertFinishedGoodAsync: s.upsertFinishedGoodAsync, loadFinishedGoods: s.loadFinishedGoods }))
+  );
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");

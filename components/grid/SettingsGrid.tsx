@@ -15,6 +15,7 @@ import {
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useTranslations } from "next-intl";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { PlantRecord } from "@/components/documents/plant/types";
 import { SystemUserRecord } from "@/components/documents/user/types";
 import { TariffRecord } from "@/components/documents/tariff/types";
@@ -101,7 +102,9 @@ export function SettingsGrid({ type }: SettingsGridProps) {
     openNewTariffTab,
     saveTariffToDb,
     upsertTariff,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, openTab: s.openTab, plants: s.plants, upsertPlant: s.upsertPlant, openNewPlantTab: s.openNewPlantTab, fetchPlants: s.fetchPlants, savePlantToDb: s.savePlantToDb, users: s.users, upsertUser: s.upsertUser, fetchUsers: s.fetchUsers, tariffs: s.tariffs, fetchTariffs: s.fetchTariffs, companiesList: s.companiesList, loadCompanies: s.loadCompanies, openNewCompanyTab: s.openNewCompanyTab, openNewTariffTab: s.openNewTariffTab, saveTariffToDb: s.saveTariffToDb, upsertTariff: s.upsertTariff }))
+  );
   const isDark = theme === "dark";
 
   useEffect(() => {

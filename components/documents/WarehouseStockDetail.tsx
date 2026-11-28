@@ -21,6 +21,7 @@ import {
   WarehouseMovementRecord,
   type PaperSpec,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -140,7 +141,9 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
     setTabUnsaved,
     addNotification,
     theme,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ warehouseStock: s.warehouseStock, warehouseMovements: s.warehouseMovements, productionQueue: s.productionQueue, warehousesList: s.warehousesList, loadWarehouses: s.loadWarehouses, upsertWarehouseStock: s.upsertWarehouseStock, upsertWarehouseStockAsync: s.upsertWarehouseStockAsync, openTab: s.openTab, closeTab: s.closeTab, setTabUnsaved: s.setTabUnsaved, addNotification: s.addNotification, theme: s.theme }))
+  );
 
   useEffect(() => {
     if (warehousesList.length === 0) {

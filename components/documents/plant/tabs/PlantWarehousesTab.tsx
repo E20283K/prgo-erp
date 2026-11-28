@@ -3,6 +3,7 @@
 import React from "react";
 import { PlantRecord, PlantWarehouseInfo } from "../types";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { Label } from "@/components/ui/label";
@@ -29,7 +30,9 @@ interface PlantWarehousesTabProps {
 }
 
 export function PlantWarehousesTab({ plant, onUpdate }: PlantWarehousesTabProps) {
-  const { openTab } = useWorkspaceStore();
+  const { openTab } = useWorkspaceStore(
+    useShallow((s) => ({ openTab: s.openTab }))
+  );
 
   const handleAddWarehouse = () => {
     const newWh: PlantWarehouseInfo = {

@@ -5,6 +5,7 @@ import {
   useWorkspaceStore,
   DocumentTab,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -96,7 +97,9 @@ export function PlanningSlotDetail({ tab }: { tab: DocumentTab }) {
     setLevel3Tab,
     addNotification,
     machines,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ openTab: s.openTab, closeTab: s.closeTab, setTabUnsaved: s.setTabUnsaved, setLevel3Tab: s.setLevel3Tab, addNotification: s.addNotification, machines: s.machines }))
+  );
 
   const machineOptions = useMemo(() => {
     if (machines && machines.length > 0) {

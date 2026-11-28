@@ -10,6 +10,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface SupplierItem {
   id?: string;
@@ -36,7 +37,9 @@ export function SupplierSelect({
 }: SupplierSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
-  const { suppliers, loadSuppliers } = useWorkspaceStore();
+  const { suppliers, loadSuppliers } = useWorkspaceStore(
+    useShallow((s) => ({ suppliers: s.suppliers, loadSuppliers: s.loadSuppliers }))
+  );
 
   React.useEffect(() => {
     if (!suppliers || suppliers.length === 0) {

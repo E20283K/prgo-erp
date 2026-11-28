@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { AttendanceRecord } from "../types";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -58,8 +59,9 @@ import {
 } from "lucide-react";
 
 export function AttendanceGrid() {
-  const { theme, openTab, attendance, upsertAttendance, updateGridStats, addNotification, employees } =
-    useWorkspaceStore();
+  const { theme, openTab, attendance, upsertAttendance, updateGridStats, addNotification, employees } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, openTab: s.openTab, attendance: s.attendance, upsertAttendance: s.upsertAttendance, updateGridStats: s.updateGridStats, addNotification: s.addNotification, employees: s.employees }))
+  );
 
   const isDark = theme === "dark";
   const [data, setData] = useState<AttendanceRecord[]>([]);

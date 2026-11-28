@@ -59,6 +59,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { getNextWorkOrderNo } from "@/components/documents/work-order/utils/workOrderNumbering";
 import { useTranslations } from "next-intl";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "./DataGrid";
@@ -193,7 +194,9 @@ export function ProductionGrid({ type }: ProductionGridProps) {
     loadSpecificationsAsync,
     isSpecificationsLoading,
     deleteSpecificationAsync,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, openTab: s.openTab, addNotification: s.addNotification, productionQueue: s.productionQueue, loadProductionQueue: s.loadProductionQueue, isProductionQueueLoading: s.isProductionQueueLoading, setCreateWorkOrderOpen: s.setCreateWorkOrderOpen, machines: s.machines, loadMachines: s.loadMachines, isMachinesLoading: s.isMachinesLoading, upsertMachineAsync: s.upsertMachineAsync, deleteMachineAsync: s.deleteMachineAsync, diesTooling: s.diesTooling, loadDiesToolingAsync: s.loadDiesToolingAsync, isDiesToolingLoading: s.isDiesToolingLoading, upsertDieToolingAsync: s.upsertDieToolingAsync, deleteDieToolingAsync: s.deleteDieToolingAsync, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, masterSpecifications: s.masterSpecifications, loadSpecificationsAsync: s.loadSpecificationsAsync, isSpecificationsLoading: s.isSpecificationsLoading, deleteSpecificationAsync: s.deleteSpecificationAsync }))
+  );
   const isDark = theme === "dark";
   const [viewMode, setViewMode] = useState<"timeline" | "board" | "table">(() => {
     if (typeof window !== "undefined") {

@@ -25,6 +25,7 @@ import {
   CrmCustomerRecord,
   WarehouseStockRecord,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { toast } from "@/components/ui/toast";
 import { Checkbox } from "@/components/ui/checkbox";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
@@ -1013,7 +1014,9 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     tradingYttEntities,
     tradingCatalog,
     loadTradingData,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ companiesList: s.companiesList, loadCompanies: s.loadCompanies, warehouseShipments: s.warehouseShipments, upsertWarehouseShipment: s.upsertWarehouseShipment, upsertWarehouseShipmentAsync: s.upsertWarehouseShipmentAsync, replaceTabId: s.replaceTabId, updateTabData: s.updateTabData, productionQueue: s.productionQueue, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, warehouseStock: s.warehouseStock, deliveryActs: s.deliveryActs, warehousesList: s.warehousesList, loadWarehouses: s.loadWarehouses, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync, plants: s.plants, fetchPlants: s.fetchPlants, suppliers: s.suppliers, loadSuppliers: s.loadSuppliers, openTab: s.openTab, closeTab: s.closeTab, setTabUnsaved: s.setTabUnsaved, theme: s.theme, dispatchManifests: s.dispatchManifests, loadDispatchManifests: s.loadDispatchManifests, checkAndTriggerReorderAsync: s.checkAndTriggerReorderAsync, finishedGoods: s.finishedGoods, loadFinishedGoods: s.loadFinishedGoods, addNotification: s.addNotification, activeCompanyId: s.activeCompanyId, tradingYttEntities: s.tradingYttEntities, tradingCatalog: s.tradingCatalog, loadTradingData: s.loadTradingData }))
+  );
 
   const isDark = theme === "dark";
 

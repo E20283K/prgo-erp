@@ -23,6 +23,7 @@ import { MODULE_NAV } from "@/lib/modules";
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog";
 import { toast } from "@/components/ui/toast";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Avatar, AvatarFallback, AvatarImage, AvatarBadge } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -71,7 +72,9 @@ export function UserNav() {
     setModule,
     openTab,
     upsertUser,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ currentUser: s.currentUser, logout: s.logout, theme: s.theme, setTheme: s.setTheme, setAiChatOpen: s.setAiChatOpen, setActiveModule: s.setActiveModule, setModule: s.setModule, openTab: s.openTab, upsertUser: s.upsertUser }))
+  );
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [cropperOpen, setCropperOpen] = React.useState(false);

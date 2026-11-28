@@ -8,11 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { useWorkspaceStore, UserProfile } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { useTranslations } from "next-intl";
 
 export function LoginScreen() {
-  const { login, theme, toggleTheme } = useWorkspaceStore();
+  const { login, theme, toggleTheme } = useWorkspaceStore(
+    useShallow((s) => ({ login: s.login, theme: s.theme, toggleTheme: s.toggleTheme }))
+  );
   const t = useTranslations("Auth");
   const tTop = useTranslations("Topbar");
 

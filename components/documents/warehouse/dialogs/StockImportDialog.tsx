@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo } from "react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { SpreadsheetImportDialog, type ImportPreviewColumn } from "./SpreadsheetImportDialog";
 import {
   buildStockTemplateCsv,
@@ -32,7 +33,9 @@ const PREVIEW_COLUMNS: ImportPreviewColumn<ParsedStockRow>[] = [
 ];
 
 export function StockImportDialog({ open, onOpenChange }: StockImportDialogProps) {
-  const { warehousesList, warehouseStock, loadWarehouses, loadWarehouseStock } = useWorkspaceStore();
+  const { warehousesList, warehouseStock, loadWarehouses, loadWarehouseStock } = useWorkspaceStore(
+    useShallow((s) => ({ warehousesList: s.warehousesList, warehouseStock: s.warehouseStock, loadWarehouses: s.loadWarehouses, loadWarehouseStock: s.loadWarehouseStock }))
+  );
 
   useEffect(() => {
     if (open && (warehousesList || []).length === 0 && loadWarehouses) void loadWarehouses();

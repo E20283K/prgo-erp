@@ -14,6 +14,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { EmployeeRecord } from "../types";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,9 @@ import {
 } from "lucide-react";
 
 export function EmployeesGrid() {
-  const { theme, openTab, employees, setEmployees, updateGridStats } = useWorkspaceStore();
+  const { theme, openTab, employees, setEmployees, updateGridStats } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, openTab: s.openTab, employees: s.employees, setEmployees: s.setEmployees, updateGridStats: s.updateGridStats }))
+  );
 
   const isDark = theme === "dark";
   const [data, setData] = useState<EmployeeRecord[]>([]);

@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import type { SupplierRecord, SupplierLedgerEntry } from "@/lib/server/supplierService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { SupplierAktSverkaModal } from "../components/SupplierAktSverkaModal";
 
@@ -80,7 +81,9 @@ export function SupplierSettlementsTab({
   isPaymentOpen: externalPaymentOpen,
   setIsPaymentOpen: setExternalPaymentOpen,
 }: SupplierSettlementsTabProps) {
-  const { theme, addNotification } = useWorkspaceStore();
+  const { theme, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, addNotification: s.addNotification }))
+  );
   const isDark = theme === "dark";
 
   const [internalLedger, setInternalLedger] = useState<SupplierLedgerEntry[]>([]);

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
+import dynamic from "next/dynamic";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { Sidebar } from "./Sidebar";
 import { Workspace } from "./Workspace";
@@ -8,13 +9,19 @@ import { StatusBar } from "./StatusBar";
 import { BreadcrumbBar } from "./BreadcrumbBar";
 import { isAdminRole } from "@/lib/userRole";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { toggleAppFullscreen } from "@/lib/fullscreen";
 import { CommandPalette } from "@/components/command/CommandPalette";
-import { AiChatSheet } from "./AiChatSheet";
-
 import { MODULE_NAV } from "@/lib/modules";
-import { ElementInspectorOverlay } from "@/components/dev/ElementInspectorOverlay";
+
 import { useTelegramNotificationPoller } from "@/lib/hooks/useTelegramNotificationPoller";
+
+// Faqat ochilganda kerak bo'ladigan og'ir oynalar asosiy bundle'dan ajratiladi
+const AiChatSheet = dynamic(() => import("./AiChatSheet").then((m) => m.AiChatSheet), { ssr: false });
+const ElementInspectorOverlay = dynamic(
+  () => import("@/components/dev/ElementInspectorOverlay").then((m) => m.ElementInspectorOverlay),
+  { ssr: false }
+);
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const {
@@ -28,7 +35,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     setShowStatusBar,
     setToastSoundConfig,
     currentUser,
-  } = useWorkspaceStore();
+    isInspectorActive,
+  } = useWorkspaceStore(
+    useShallow((s) => ({ setTheme: s.setTheme, isCommandOpen: s.isCommandOpen, toggleCommand: s.toggleCommand, sidebarWidth: s.sidebarWidth, setSidebarWidth: s.setSidebarWidth, activeTabId: s.activeTabId, showStatusBar: s.showStatusBar, setShowStatusBar: s.setShowStatusBar, setToastSoundConfig: s.setToastSoundConfig, currentUser: s.currentUser, isInspectorActive: s.isInspectorActive }))
+  );
 
   const isAdmin = isAdminRole(currentUser?.role);
   const isPOSActive = activeTabId.includes("pos");
@@ -341,7 +351,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <AiChatSheet />
 
       {/* AI UI Element & Container Inspector Overlay (Ctrl+Shift+C) */}
-      <ElementInspectorOverlay />
+      {isAdmin && isInspectorActive && <ElementInspectorOverlay />}
     </SidebarProvider>
   );
 }

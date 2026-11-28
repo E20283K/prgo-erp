@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { WarehouseSelect } from "@/components/common/WarehouseSelect";
 import { useWorkspaceStore, WarehouseMovementRecord } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface WarehouseMovementDialogProps {
   open: boolean;
@@ -52,7 +53,9 @@ export function WarehouseMovementDialog({
   onSave,
   onConfirm,
 }: WarehouseMovementDialogProps) {
-  const { warehouseStock, employees } = useWorkspaceStore();
+  const { warehouseStock, employees } = useWorkspaceStore(
+    useShallow((s) => ({ warehouseStock: s.warehouseStock, employees: s.employees }))
+  );
 
   const uniqueStock = useMemo(() => {
     const seen = new Set<string>();

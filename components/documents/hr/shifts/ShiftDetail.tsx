@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { ShiftRecord } from "../types";
 import {
   DocumentHeader,
@@ -22,8 +23,9 @@ interface ShiftDetailProps {
 }
 
 export function ShiftDetail({ tab }: ShiftDetailProps) {
-  const { shiftsList, upsertShift, employees, openTab, setTabUnsaved, updateTabData, closeTab, addNotification } =
-    useWorkspaceStore();
+  const { shiftsList, upsertShift, employees, openTab, setTabUnsaved, updateTabData, closeTab, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ shiftsList: s.shiftsList, upsertShift: s.upsertShift, employees: s.employees, openTab: s.openTab, setTabUnsaved: s.setTabUnsaved, updateTabData: s.updateTabData, closeTab: s.closeTab, addNotification: s.addNotification }))
+  );
 
   const shiftId = useMemo(() => {
     if (tab.documentData?.id) return tab.documentData.id;

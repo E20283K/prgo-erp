@@ -41,6 +41,7 @@ import {
   CrmCustomerRecord,
   CustomerToolingItem,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 
 const DataEditor = dynamic(
@@ -61,7 +62,9 @@ export function CustomerToolingTab({ customer }: CustomerToolingTabProps) {
     upsertDieToolingAsync,
     theme,
     addNotification,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ customerTooling: s.customerTooling, upsertCustomerTooling: s.upsertCustomerTooling, diesTooling: s.diesTooling, loadDiesToolingAsync: s.loadDiesToolingAsync, upsertDieToolingAsync: s.upsertDieToolingAsync, theme: s.theme, addNotification: s.addNotification }))
+  );
   const isDark = theme === "dark";
 
   useEffect(() => {

@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { ShiftRecord } from "../types";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -38,8 +39,9 @@ import {
 import { Clock, Plus, Search, RefreshCw, CheckCircle2, Printer } from "lucide-react";
 
 export function ShiftsGrid() {
-  const { theme, openTab, shiftsList, upsertShift, updateGridStats, addNotification } =
-    useWorkspaceStore();
+  const { theme, openTab, shiftsList, upsertShift, updateGridStats, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, openTab: s.openTab, shiftsList: s.shiftsList, upsertShift: s.upsertShift, updateGridStats: s.updateGridStats, addNotification: s.addNotification }))
+  );
 
   const isDark = theme === "dark";
   const [data, setData] = useState<ShiftRecord[]>([]);

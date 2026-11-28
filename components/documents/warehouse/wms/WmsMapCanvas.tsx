@@ -5,6 +5,7 @@ import { Stage, Layer, Rect, Text, Group, Line, Transformer } from "react-konva"
 import { WmsRack, WmsZone, WmsBin, WmsDrawTool } from "./types";
 import Konva from "konva";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface WmsMapCanvasProps {
   zones: WmsZone[];
@@ -61,7 +62,9 @@ export function WmsMapCanvas({
   const [stageSize, setStageSize] = useState({ width: 1200, height: 700 });
   const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
   const transformerRef = useRef<Konva.Transformer>(null);
-  const { theme } = useWorkspaceStore();
+  const { theme } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme }))
+  );
   const isDark = theme === "dark";
 
   // Yangi element chizish holati (drag box)

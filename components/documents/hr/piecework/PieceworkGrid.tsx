@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { PieceworkRecord } from "../types";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -40,8 +41,9 @@ import {
 import { Award, Plus, Search, RefreshCw, Printer, CheckCircle2 } from "lucide-react";
 
 export function PieceworkGrid() {
-  const { theme, openTab, piecework, upsertPiecework, employees, updateGridStats, addNotification } =
-    useWorkspaceStore();
+  const { theme, openTab, piecework, upsertPiecework, employees, updateGridStats, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, openTab: s.openTab, piecework: s.piecework, upsertPiecework: s.upsertPiecework, employees: s.employees, updateGridStats: s.updateGridStats, addNotification: s.addNotification }))
+  );
 
   const isDark = theme === "dark";
   const [data, setData] = useState<PieceworkRecord[]>([]);

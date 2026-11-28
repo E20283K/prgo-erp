@@ -9,6 +9,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { SmartCombobox, type ComboboxItem } from "@/components/ui/smart-combobox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { MoneyAccountSelect } from "@/components/finance/MoneyAccountSelect";
 import type { EmployeeLedger, EmployeeRecord, PayoutKind, PayoutMethod } from "../types";
 
@@ -39,7 +40,9 @@ export function AdvanceFormDialog(props: AdvanceFormDialogProps) {
 }
 
 function AdvanceFormBody({ onOpenChange, employeeId, defaultKind = "advance", onSaved }: AdvanceFormDialogProps) {
-  const { addNotification } = useWorkspaceStore();
+  const { addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ addNotification: s.addNotification }))
+  );
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [empId, setEmpId] = useState(employeeId ?? "");
   const [amount, setAmount] = useState(0);

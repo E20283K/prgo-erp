@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { PositionRecord } from "../types";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,9 @@ export function PositionsGrid() {
     addNotification,
     departmentsList,
     setDepartmentsList,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, openTab: s.openTab, positionsList: s.positionsList, upsertPosition: s.upsertPosition, updateGridStats: s.updateGridStats, addNotification: s.addNotification, departmentsList: s.departmentsList, setDepartmentsList: s.setDepartmentsList }))
+  );
 
   const isDark = theme === "dark";
   const [data, setData] = useState<PositionRecord[]>([]);

@@ -63,6 +63,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "./DataGrid";
 import {
@@ -103,7 +104,9 @@ export function TradingGrid({ type }: TradingGridProps) {
     companiesList,
     activeCompanyId,
     loadCompanies,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, openTab: s.openTab, addNotification: s.addNotification, updateGridStats: s.updateGridStats, tradingSales: s.tradingSales, tradingOrders: s.tradingOrders, tradingYttEntities: s.tradingYttEntities, tradingImports: s.tradingImports, tradingCatalog: s.tradingCatalog, tradingSettlements: s.tradingSettlements, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, isTradingLoading: s.isTradingLoading, loadTradingData: s.loadTradingData, convertTradingOrderToSaleAsync: s.convertTradingOrderToSaleAsync, allocateTradingImportToStockAsync: s.allocateTradingImportToStockAsync, deleteTradingSaleAsync: s.deleteTradingSaleAsync, deleteTradingOrderAsync: s.deleteTradingOrderAsync, deleteTradingCatalogItemAsync: s.deleteTradingCatalogItemAsync, recordTradingPaymentAsync: s.recordTradingPaymentAsync, companiesList: s.companiesList, activeCompanyId: s.activeCompanyId, loadCompanies: s.loadCompanies }))
+  );
 
   const isDark = theme === "dark";
   const [searchQuery, setSearchQuery] = useState("");

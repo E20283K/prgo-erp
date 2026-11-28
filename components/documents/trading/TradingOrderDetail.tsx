@@ -14,6 +14,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { DocumentHeader } from "@/components/documents/common/DocumentShell";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -63,7 +64,9 @@ export function TradingOrderDetail({ tab }: { tab: DocumentTab }) {
     loadCrmCustomers,
     upsertTradingOrderAsync,
     convertTradingOrderToSaleAsync,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ setTabUnsaved: s.setTabUnsaved, closeTab: s.closeTab, addNotification: s.addNotification, theme: s.theme, openTab: s.openTab, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, upsertTradingOrderAsync: s.upsertTradingOrderAsync, convertTradingOrderToSaleAsync: s.convertTradingOrderToSaleAsync }))
+  );
   const isDark = theme === "dark";
   const rawData: Partial<TradingOrderRecord> = tab.documentData || {};
 

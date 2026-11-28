@@ -56,6 +56,7 @@ import {
 } from "lucide-react";
 import type { SupplierRecord, SupplierOrderRecord } from "@/lib/server/supplierService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 
 const DataEditor = dynamic(
@@ -99,7 +100,9 @@ export function SupplierOrdersTab({
   isCreateOpen,
   setIsCreateOpen,
 }: SupplierOrdersTabProps) {
-  const { openTab, theme, addNotification, productionQueue } = useWorkspaceStore();
+  const { openTab, theme, addNotification, productionQueue } = useWorkspaceStore(
+    useShallow((s) => ({ openTab: s.openTab, theme: s.theme, addNotification: s.addNotification, productionQueue: s.productionQueue }))
+  );
   // Hover magnified proof preview
   const [hoveredPreview, setHoveredPreview] = useState<{
     url: string;

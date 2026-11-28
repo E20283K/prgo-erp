@@ -19,6 +19,7 @@ import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { Plus, Download, Search, RefreshCw } from "lucide-react";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface WmsContextGridProps {
   mode: WmsMode;
@@ -55,7 +56,9 @@ export function WmsContextGrid({
   onNavigateToBin,
   onRefresh,
 }: WmsContextGridProps) {
-  const { theme } = useWorkspaceStore();
+  const { theme } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme }))
+  );
   const isDark = theme === "dark";
   const [filterText, setFilterText] = useState("");
   const searchInputRef = useFindShortcut();

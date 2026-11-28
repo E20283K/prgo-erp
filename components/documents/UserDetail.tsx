@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { SystemUserRecord } from "./user/types";
 import { INITIAL_SYSTEM_USERS, createEmptyUser } from "./user/data";
 import {
@@ -59,7 +60,9 @@ export function UserDetail({ tab }: UserDetailProps) {
     updateTabData,
     closeTab,
     addNotification,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ users: s.users, upsertUser: s.upsertUser, saveUserToDb: s.saveUserToDb, resetUserPasswordInDb: s.resetUserPasswordInDb, currentUser: s.currentUser, setTabUnsaved: s.setTabUnsaved, updateTabData: s.updateTabData, closeTab: s.closeTab, addNotification: s.addNotification }))
+  );
 
   // Resolve user ID from tab data or tab id
   const userId = useMemo(() => {

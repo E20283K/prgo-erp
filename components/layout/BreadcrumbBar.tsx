@@ -4,6 +4,7 @@ import React from "react";
 import { ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { cn } from "cn";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { getModule } from "@/lib/modules";
 import { useAllowedModules, useModuleNavigation } from "@/hooks/use-module-navigation";
 import {
@@ -25,7 +26,9 @@ function Separator() {
 
 /** Navigation breadcrumb shown in the bottom bar for non-admin users. */
 export function BreadcrumbBar() {
-  const { tabs, activeTabId, activeModule, currentSubModule } = useWorkspaceStore();
+  const { tabs, activeTabId, activeModule, currentSubModule } = useWorkspaceStore(
+    useShallow((s) => ({ tabs: s.tabs, activeTabId: s.activeTabId, activeModule: s.activeModule, currentSubModule: s.currentSubModule }))
+  );
   const allowedModules = useAllowedModules();
   const { label, openModule, openSubItem } = useModuleNavigation();
 

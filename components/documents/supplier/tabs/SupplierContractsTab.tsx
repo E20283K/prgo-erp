@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import type { SupplierRecord, SupplierContractRecord } from "@/lib/server/supplierService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface SupplierContractsTabProps {
   supplier: SupplierRecord;
@@ -46,7 +47,9 @@ interface SupplierContractsTabProps {
 
 export function SupplierContractsTab({ supplier }: SupplierContractsTabProps) {
   const currentYear = new Date().getFullYear();
-  const { addNotification } = useWorkspaceStore();
+  const { addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ addNotification: s.addNotification }))
+  );
   const isDraft = !supplier.id || supplier.id.startsWith("draft-") || supplier.id.startsWith("new-");
 
   const [contracts, setContracts] = useState<SupplierContractRecord[]>([]);

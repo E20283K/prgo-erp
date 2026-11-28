@@ -5,6 +5,7 @@ import {
   useWorkspaceStore,
   DocumentTab,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import {
   DocumentHeader,
   DocumentSidebar,
@@ -51,7 +52,9 @@ export function SupplierDetail({ tab }: { tab: DocumentTab }) {
     closeTab,
     addNotification,
     warehouseReceipts,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ suppliers: s.suppliers, loadSuppliers: s.loadSuppliers, upsertSupplierAsync: s.upsertSupplierAsync, replaceTabId: s.replaceTabId, setTabUnsaved: s.setTabUnsaved, setLevel3Tab: s.setLevel3Tab, closeTab: s.closeTab, addNotification: s.addNotification, warehouseReceipts: s.warehouseReceipts }))
+  );
 
   const activeTab = tab.activeLevel3Tab || "overview";
 

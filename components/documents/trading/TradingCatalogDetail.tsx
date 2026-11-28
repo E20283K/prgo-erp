@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { DocumentHeader } from "@/components/documents/common/DocumentShell";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -69,7 +70,9 @@ export function TradingCatalogDetail({ tab }: { tab: DocumentTab }) {
     tradingImports,
     loadTradingData,
     upsertTradingCatalogItemAsync,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ setTabUnsaved: s.setTabUnsaved, closeTab: s.closeTab, addNotification: s.addNotification, openTab: s.openTab, theme: s.theme, tradingSales: s.tradingSales, tradingImports: s.tradingImports, loadTradingData: s.loadTradingData, upsertTradingCatalogItemAsync: s.upsertTradingCatalogItemAsync }))
+  );
   const isDark = theme === "dark";
   const rawData: Partial<TradingCatalogItemRecord> = tab.documentData || {};
 

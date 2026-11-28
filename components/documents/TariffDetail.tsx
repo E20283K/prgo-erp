@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import {
   TariffRecord,
   TariffVolumeTier,
@@ -97,7 +98,9 @@ export function TariffDetail({ tab }: TariffDetailProps) {
     masterSpecifications,
     loadSpecificationsAsync,
     currentUser,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ saveTariffToDb: s.saveTariffToDb, deleteTariffFromDb: s.deleteTariffFromDb, setTabUnsaved: s.setTabUnsaved, updateTabData: s.updateTabData, closeTab: s.closeTab, openTab: s.openTab, addNotification: s.addNotification, machines: s.machines, loadMachines: s.loadMachines, departmentsList: s.departmentsList, loadDepartments: s.loadDepartments, productionQueue: s.productionQueue, loadProductionQueue: s.loadProductionQueue, masterSpecifications: s.masterSpecifications, loadSpecificationsAsync: s.loadSpecificationsAsync, currentUser: s.currentUser }))
+  );
 
   const [tariffData, setTariffData] = useState<TariffRecord>(() => {
     if (tab.documentData && tab.documentData.code) {

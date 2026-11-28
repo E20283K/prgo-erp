@@ -8,6 +8,7 @@ import {
   CustomerContactPerson,
   CustomerContractRecord,
 } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { getNextWorkOrderNo } from "@/components/documents/work-order/utils/workOrderNumbering";
 import { buildReorderDocument } from "@/components/documents/work-order/reorder";
 import {
@@ -120,7 +121,9 @@ export function CustomerDetail({ tab }: { tab: DocumentTab }) {
     openTab,
     closeTab,
     addNotification,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, loadCrmIndustries: s.loadCrmIndustries, clientSettlements: s.clientSettlements, deliveryActs: s.deliveryActs, loadFinanceData: s.loadFinanceData, productionQueue: s.productionQueue, loadProductionQueue: s.loadProductionQueue, customerTooling: s.customerTooling, diesTooling: s.diesTooling, loadDiesToolingAsync: s.loadDiesToolingAsync, finishedGoods: s.finishedGoods, loadFinishedGoods: s.loadFinishedGoods, loadWarehouseShipments: s.loadWarehouseShipments, upsertCustomer: s.upsertCustomer, upsertCustomerAsync: s.upsertCustomerAsync, replaceTabId: s.replaceTabId, setTabUnsaved: s.setTabUnsaved, setLevel3Tab: s.setLevel3Tab, openTab: s.openTab, closeTab: s.closeTab, addNotification: s.addNotification }))
+  );
 
   const activeTab = tab.activeLevel3Tab || "overview";
 

@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { invalidateMoneyAccounts } from "@/components/finance/MoneyAccountSelect";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import type { MoneyAccountRecord } from "@/lib/server/treasuryService";
 import { apiJson, KIND_LABEL } from "./format";
 
@@ -33,7 +34,9 @@ export function MoneyAccountDialog(props: MoneyAccountDialogProps) {
 type Kind = "bank" | "cash" | "card";
 
 function MoneyAccountBody({ account, onOpenChange, onSaved }: MoneyAccountDialogProps) {
-  const { addNotification } = useWorkspaceStore();
+  const { addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ addNotification: s.addNotification }))
+  );
   const [kind, setKind] = useState<Kind>(account?.kind ?? "bank");
   const [name, setName] = useState(account?.name ?? "");
   const [bankName, setBankName] = useState(account?.bankName ?? "");

@@ -32,6 +32,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface PickFinishedGoodsDialogProps {
   open: boolean;
@@ -60,7 +61,9 @@ export function PickFinishedGoodsDialog({
     availableFinishedGoodsForShipment = [],
     loadAvailableFinishedGoods,
     checkAndTriggerReorderAsync,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ availableFinishedGoodsForShipment: s.availableFinishedGoodsForShipment, loadAvailableFinishedGoods: s.loadAvailableFinishedGoods, checkAndTriggerReorderAsync: s.checkAndTriggerReorderAsync }))
+  );
 
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");

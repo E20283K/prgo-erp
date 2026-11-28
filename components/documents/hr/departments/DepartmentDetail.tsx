@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { DepartmentRecord, EmployeeRecord } from "../types";
 import {
   DocumentHeader,
@@ -73,7 +74,9 @@ export function DepartmentDetail({ tab }: DepartmentDetailProps) {
     closeTab,
     addNotification,
     theme,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({ departmentsList: s.departmentsList, upsertDepartment: s.upsertDepartment, employees: s.employees, setEmployees: s.setEmployees, plants: s.plants, fetchPlants: s.fetchPlants, openTab: s.openTab, setTabUnsaved: s.setTabUnsaved, updateTabData: s.updateTabData, replaceTabId: s.replaceTabId, closeTab: s.closeTab, addNotification: s.addNotification, theme: s.theme }))
+  );
 
   const isDark = theme === "dark";
 

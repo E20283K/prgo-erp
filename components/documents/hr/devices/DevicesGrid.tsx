@@ -13,6 +13,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { BiometricDeviceRecord } from "../types";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -45,8 +46,9 @@ interface BranchItem {
 }
 
 export function DevicesGrid() {
-  const { theme, biometricDevices, setBiometricDevices, removeBiometricDevice, addNotification } =
-    useWorkspaceStore();
+  const { theme, biometricDevices, setBiometricDevices, removeBiometricDevice, addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme, biometricDevices: s.biometricDevices, setBiometricDevices: s.setBiometricDevices, removeBiometricDevice: s.removeBiometricDevice, addNotification: s.addNotification }))
+  );
 
   const isDark = theme === "dark";
   const [loading, setLoading] = useState(false);

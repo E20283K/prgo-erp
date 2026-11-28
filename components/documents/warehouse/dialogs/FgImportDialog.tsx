@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo } from "react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { SpreadsheetImportDialog, type ImportPreviewColumn } from "./SpreadsheetImportDialog";
 import {
   buildFgTemplateCsv,
@@ -36,8 +37,9 @@ const PREVIEW_COLUMNS: ImportPreviewColumn<ParsedFgRow>[] = [
 
 /** Tayyor mahsulot boshlang'ich qoldig'ini Excel/CSV fayldan ommaviy kiritish */
 export function FgImportDialog({ open, onOpenChange }: FgImportDialogProps) {
-  const { crmCustomers, warehousesList, finishedGoods, loadCrmCustomers, loadWarehouses, loadFinishedGoods } =
-    useWorkspaceStore();
+  const { crmCustomers, warehousesList, finishedGoods, loadCrmCustomers, loadWarehouses, loadFinishedGoods } = useWorkspaceStore(
+    useShallow((s) => ({ crmCustomers: s.crmCustomers, warehousesList: s.warehousesList, finishedGoods: s.finishedGoods, loadCrmCustomers: s.loadCrmCustomers, loadWarehouses: s.loadWarehouses, loadFinishedGoods: s.loadFinishedGoods }))
+  );
 
   useEffect(() => {
     if (!open) return;

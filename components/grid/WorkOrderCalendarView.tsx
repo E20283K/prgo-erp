@@ -33,6 +33,7 @@ import {
   Filter,
 } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -86,7 +87,9 @@ export function WorkOrderCalendarView({
   const tCommon = useTranslations("Common");
   const tGrid = useTranslations("DataGrid");
   const tTasks = useTranslations("Tasks");
-  const { openTab } = useWorkspaceStore();
+  const { openTab } = useWorkspaceStore(
+    useShallow((s) => ({ openTab: s.openTab }))
+  );
 
   // Anchor to October 2026 where all mock orders are scheduled
   const [internalDate, setInternalDate] = useState<Date>(() => new Date());

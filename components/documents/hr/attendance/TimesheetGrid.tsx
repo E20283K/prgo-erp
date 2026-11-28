@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -76,7 +77,9 @@ function normalizeStatus(s: string): Status | null {
 }
 
 export function TimesheetGrid() {
-  const { addNotification } = useWorkspaceStore();
+  const { addNotification } = useWorkspaceStore(
+    useShallow((s) => ({ addNotification: s.addNotification }))
+  );
   const [period, setPeriod] = useState(() => todayIso().slice(0, 7));
   const [staff, setStaff] = useState<EmployeeRecord[]>([]);
   const [marks, setMarks] = useState<Map<string, Mark>>(new Map());

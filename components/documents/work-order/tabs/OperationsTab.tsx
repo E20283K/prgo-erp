@@ -144,7 +144,9 @@ export function OperationsTab({
   const isNextPackaging =
     hasSelectedOp && operations[selectedOpRow + 1] !== undefined && operations[selectedOpRow + 1].kind === "packaging";
 
-  const { masterSpecifications, loadSpecificationsAsync } = useWorkspaceStore();
+  const { masterSpecifications, loadSpecificationsAsync } = useWorkspaceStore(
+    useShallow((s) => ({ masterSpecifications: s.masterSpecifications, loadSpecificationsAsync: s.loadSpecificationsAsync }))
+  );
   const [isSpecPickerOpen, setIsSpecPickerOpen] = useState(false);
 
   useEffect(() => {

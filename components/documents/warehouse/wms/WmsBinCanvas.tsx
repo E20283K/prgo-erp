@@ -6,6 +6,7 @@ import { WmsBin, WmsBinItem, WmsRack } from "./types";
 import { Button } from "@/components/ui/button";
 import { Plus, ArrowRightLeft, Trash2, Box, QrCode } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { useShallow } from "zustand/react/shallow";
 
 interface WmsBinCanvasProps {
   bin: WmsBin;
@@ -32,7 +33,9 @@ export function WmsBinCanvas({
 }: WmsBinCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 1100, height: 600 });
-  const { theme } = useWorkspaceStore();
+  const { theme } = useWorkspaceStore(
+    useShallow((s) => ({ theme: s.theme }))
+  );
   const isDark = theme === "dark";
 
   useEffect(() => {
