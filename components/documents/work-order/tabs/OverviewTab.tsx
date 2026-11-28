@@ -296,7 +296,9 @@ export function OverviewTab({
     addCustomer,
     addSite,
     syncWithServer,
-  } = useLookupStore();
+  } = useLookupStore(
+    useShallow((s) => ({ customers: s.customers, sites: s.sites, addCustomer: s.addCustomer, addSite: s.addSite, syncWithServer: s.syncWithServer }))
+  );
   const {
     masterSpecifications,
     crmCustomers,

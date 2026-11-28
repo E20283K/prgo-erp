@@ -1,4 +1,5 @@
 import { upsertCompany } from "./companyService";
+import { cachedCompanyId } from "./companyIdCache";
 import { db, type DbExec } from "@/db";
 import {
   tradingYttEntities,
@@ -37,6 +38,10 @@ function isValidUuid(id?: string | null): boolean {
 }
 
 async function resolveCompanyId(companyCode = "PRINTGOO"): Promise<string> {
+  return cachedCompanyId("trading", companyCode, () => resolveCompanyIdUncached(companyCode));
+}
+
+async function resolveCompanyIdUncached(companyCode = "PRINTGOO"): Promise<string> {
   const existing = await db
     .select({ id: companies.id })
     .from(companies)

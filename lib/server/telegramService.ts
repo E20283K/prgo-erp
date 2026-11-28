@@ -185,6 +185,23 @@ function ensureCacheDir() {
   }
 }
 
+// Chat/xabar ro'yxatlari har bir avatar uchun diskni sinxron tekshirardi (har so'rovda yuzlab
+// existsSync). Papka tarkibi qisqa muddat xotirada saqlanadi; yangi yuklangan avatar darhol qo'shiladi.
+const AVATAR_LIST_TTL_MS = 30_000;
+let avatarList: { names: Set<string>; until: number } | null = null;
+
+async function listCachedAvatars(): Promise<Set<string>> {
+  if (avatarList && avatarList.until > Date.now()) return avatarList.names;
+  let names = new Set<string>();
+  try {
+    names = new Set(await fs.promises.readdir(AVATARS_CACHE_DIR));
+  } catch {
+    // Papka hali yaratilmagan — hamma avatar SVG zaxirasiga tushadi
+  }
+  avatarList = { names, until: Date.now() + AVATAR_LIST_TTL_MS };
+  return names;
+}
+
 /**
  * Telegram faylini (avatar/rasm) yuklab olib, lokal keshga (diskka) saqlash
  */
@@ -211,6 +228,7 @@ export async function downloadAndCacheTelegramPhoto(
 
     const arrayBuffer = await res.arrayBuffer();
     fs.writeFileSync(localPath, Buffer.from(arrayBuffer));
+    avatarList?.names.add(fileName);
     return `/cache/telegram/avatars/${fileName}`;
   } catch (err) {
     console.error("[downloadAndCacheTelegramPhoto] error:", err);
@@ -728,6 +746,8 @@ export async function getTelegramChats(
   const now = new Date();
   const fifteenMinutesMs = 15 * 60 * 1000;
 
+  const avatarNames = await listCachedAvatars();
+
   let results: TelegramChatWithClient[] = rawChats.map(({ chat, clientName, clientCode, clientPhone, supplierName, supplierCode, supplierCategory }) => {
     let isSlaBreached = false;
     if (chat.unansweredSince) {
@@ -739,7 +759,7 @@ export async function getTelegramChats(
     let photoUrl = chat.photoUrl;
     if (!photoUrl || photoUrl.includes("api.telegram.org")) {
       const safeId = chat.chatId.replace(/[^a-zA-Z0-9_-]/g, "_");
-      photoUrl = fs.existsSync(path.join(AVATARS_CACHE_DIR, `chat_${safeId}.jpg`))
+      photoUrl = avatarNames.has(`chat_${safeId}.jpg`)
         ? `/cache/telegram/avatars/chat_${safeId}.jpg`
         : `/cache/telegram/avatars/chat_${safeId}.svg`;
     }
@@ -818,14 +838,15 @@ export async function getTelegramChatMessages(
     .where(eq(telegramMessages.chatId, chatRecord.id))
     .orderBy(asc(telegramMessages.sentAt));
 
+  const avatarNames = await listCachedAvatars();
+
   const messages: TelegramMessage[] = rawMessages.map((m) => {
     let avatarUrl = m.senderAvatarUrl;
     if (m.isOutgoing) {
       avatarUrl = avatarUrl && !avatarUrl.includes("api.telegram.org") ? avatarUrl : botAvatar;
     } else if (!avatarUrl || avatarUrl.includes("api.telegram.org")) {
       if (m.senderId) {
-        const jpg = path.join(AVATARS_CACHE_DIR, `user_${m.senderId}.jpg`);
-        avatarUrl = fs.existsSync(jpg)
+        avatarUrl = avatarNames.has(`user_${m.senderId}.jpg`)
           ? `/cache/telegram/avatars/user_${m.senderId}.jpg`
           : `/cache/telegram/avatars/user_${m.senderId}.svg`;
       }
@@ -844,7 +865,7 @@ export async function getTelegramChatMessages(
   let chatPhoto = chatRecord.photoUrl;
   if (!chatPhoto || chatPhoto.includes("api.telegram.org")) {
     const safeId = chatRecord.chatId.replace(/[^a-zA-Z0-9_-]/g, "_");
-    chatPhoto = fs.existsSync(path.join(AVATARS_CACHE_DIR, `chat_${safeId}.jpg`))
+    chatPhoto = avatarNames.has(`chat_${safeId}.jpg`)
       ? `/cache/telegram/avatars/chat_${safeId}.jpg`
       : `/cache/telegram/avatars/chat_${safeId}.svg`;
   }

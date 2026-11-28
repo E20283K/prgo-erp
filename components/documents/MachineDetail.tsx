@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { useActiveInterval } from "@/lib/hooks/useActiveInterval";
 import { DocumentTab, useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
 import { MachineRecord, MachineStatus } from "./machine/types";
@@ -297,6 +298,7 @@ export function MachineDetail({ tab }: MachineDetailProps) {
     [terminalQueue, persistedMachineId]
   );
 
+  const loadTerminalRef = React.useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!persistedMachineId) return;
     let cancelled = false;
@@ -312,12 +314,13 @@ export function MachineDetail({ tab }: MachineDetailProps) {
       }
     };
     load();
-    const timer = setInterval(load, TERMINAL_REFRESH_MS);
+    loadTerminalRef.current = load;
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      loadTerminalRef.current = null;
     };
   }, [persistedMachineId]);
+  useActiveInterval(() => loadTerminalRef.current?.(), TERMINAL_REFRESH_MS, Boolean(persistedMachineId));
 
   const { state: liveState, job: activeJob } = useMemo(
     () => resolveLiveState(machineData.status, terminalJobs),

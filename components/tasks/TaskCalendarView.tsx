@@ -36,6 +36,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { TaskItem, useTaskStore, TaskPriority, TaskStatus, TaskRoleCategory } from "@/store/taskStore";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -53,7 +54,9 @@ interface TaskCalendarViewProps {
 
 export function TaskCalendarView({ tasks, onSelectDate }: TaskCalendarViewProps) {
   const t = useTranslations("Tasks");
-  const { selectTask, setCreateModalOpen } = useTaskStore();
+  const { selectTask, setCreateModalOpen } = useTaskStore(
+    useShallow((s) => ({ selectTask: s.selectTask, setCreateModalOpen: s.setCreateModalOpen }))
+  );
 
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date()); // Default to October 2026 based on mock data
   const [calendarMode, setCalendarMode] = useState<"month" | "week">("month");

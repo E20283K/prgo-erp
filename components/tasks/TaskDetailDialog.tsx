@@ -88,7 +88,9 @@ export function TaskDetailDialog() {
     deleteTask,
     toggleChecklistItem,
     addChecklistItem,
-  } = useTaskStore();
+  } = useTaskStore(
+    useShallow((s) => ({ tasks: s.tasks, selectedTaskId: s.selectedTaskId, isDetailDialogOpen: s.isDetailDialogOpen, setDetailDialogOpen: s.setDetailDialogOpen, updateTask: s.updateTask, deleteTask: s.deleteTask, toggleChecklistItem: s.toggleChecklistItem, addChecklistItem: s.addChecklistItem }))
+  );
 
   const { openTab, currentUser } = useWorkspaceStore(
     useShallow((s) => ({ openTab: s.openTab, currentUser: s.currentUser }))

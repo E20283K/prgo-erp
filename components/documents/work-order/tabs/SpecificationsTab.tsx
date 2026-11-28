@@ -60,6 +60,7 @@ import { extractSvgDimensions } from "../utils/svgContour";
 import { getOrderTechnology } from "../utils/orderTechnology";
 import { TermoSpecSection } from "./TermoSpecSection";
 import { useLookupStore } from "@/store/lookupStore";
+import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore, generateNextMaterialSku } from "@/store/workspaceStore";
 import {
   WorkOrderFormData,
@@ -271,7 +272,9 @@ export function SpecificationsTab({
   docNo,
 }: SpecificationsTabProps) {
   const tDie = useTranslations("DieLine");
-  const { addPaperStock, coatings, addCoating } = useLookupStore();
+  const { addPaperStock, coatings, addCoating } = useLookupStore(
+    useShallow((s) => ({ addPaperStock: s.addPaperStock, coatings: s.coatings, addCoating: s.addCoating }))
+  );
   const warehouseStock = useWorkspaceStore((s) => s.warehouseStock);
   const openTab = useWorkspaceStore((s) => s.openTab);
   const { loadWarehouseStock, addNotification } = useWorkspaceStore.getState();

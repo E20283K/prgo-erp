@@ -1,4 +1,5 @@
 import { db, writeAuditLog } from "@/db";
+import { cachedCompanyId } from "./companyIdCache";
 import {
   warehouses,
   wmsZones,
@@ -15,6 +16,10 @@ import { eq, and, sql, desc, inArray } from "drizzle-orm";
  * Korxona kodi bo'yicha korxona ID sini olish
  */
 export async function getCompanyIdByCode(code: string = "PRINTGOO"): Promise<string> {
+  return cachedCompanyId("wms", code, () => getCompanyIdByCodeUncached(code));
+}
+
+async function getCompanyIdByCodeUncached(code: string = "PRINTGOO"): Promise<string> {
   const comp = await db.query.companies.findFirst({
     where: eq(companies.code, code),
   });

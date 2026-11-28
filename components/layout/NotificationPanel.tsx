@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
+import { useActiveInterval } from "@/lib/hooks/useActiveInterval";
 import {
   Bell,
   CheckCheck,
@@ -549,11 +550,8 @@ export function NotificationPanel() {
   // Background polling: har 60 soniyada yangilab turish
   useEffect(() => {
     loadNotifications();
-    const timer = setInterval(() => {
-      loadNotifications();
-    }, 60_000);
-    return () => clearInterval(timer);
   }, [loadNotifications]);
+  useActiveInterval(loadNotifications, 60_000);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,

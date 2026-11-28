@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { cachedCompanyId } from "./companyIdCache";
 import { tariffs, companies } from "@/db/schema";
 import { eq, and, asc, desc } from "drizzle-orm";
 import type { TariffRecord, TariffVolumeTier, TariffPricingRules } from "@/components/documents/tariff/types";
@@ -301,6 +302,10 @@ export const INITIAL_INDUSTRY_TARIFFS: Omit<TariffRecord, "id">[] = [
 ];
 
 export async function getCompanyIdByCode(companyCode: string = "PRINTGOO"): Promise<string> {
+  return cachedCompanyId("tariff", companyCode, () => getCompanyIdByCodeUncached(companyCode));
+}
+
+async function getCompanyIdByCodeUncached(companyCode: string = "PRINTGOO"): Promise<string> {
   const company = await db.query.companies.findFirst({
     where: eq(companies.code, companyCode),
   });

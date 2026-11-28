@@ -72,7 +72,9 @@ export function TaskGrid() {
     setCreateModalOpen,
     deleteTask,
     setTaskStatus,
-  } = useTaskStore();
+  } = useTaskStore(
+    useShallow((s) => ({ tasks: s.tasks, filter: s.filter, setFilter: s.setFilter, resetFilter: s.resetFilter, selectTask: s.selectTask, setCreateModalOpen: s.setCreateModalOpen, deleteTask: s.deleteTask, setTaskStatus: s.setTaskStatus }))
+  );
 
   const { theme, updateGridStats, currentUser } = useWorkspaceStore(
     useShallow((s) => ({ theme: s.theme, updateGridStats: s.updateGridStats, currentUser: s.currentUser }))

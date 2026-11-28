@@ -127,7 +127,9 @@ const ENTITY_TYPE_OPTIONS: ComboboxItem[] = [
 export function CreateTaskModal() {
   const t = useTranslations("Tasks");
   const tCommon = useTranslations("Common");
-  const { isCreateModalOpen, setCreateModalOpen, addTask, selectTask } = useTaskStore();
+  const { isCreateModalOpen, setCreateModalOpen, addTask, selectTask } = useTaskStore(
+    useShallow((s) => ({ isCreateModalOpen: s.isCreateModalOpen, setCreateModalOpen: s.setCreateModalOpen, addTask: s.addTask, selectTask: s.selectTask }))
+  );
   const { currentUser } = useWorkspaceStore(
     useShallow((s) => ({ currentUser: s.currentUser }))
   );

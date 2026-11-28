@@ -2044,7 +2044,9 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
   };
 
   // Derived Values
-  const { machines: dbMachines, specifications: dbSpecs, sites: dbSites } = useLookupStore();
+  const { machines: dbMachines, specifications: dbSpecs, sites: dbSites } = useLookupStore(
+    useShallow((s) => ({ machines: s.machines, specifications: s.specifications, sites: s.sites }))
+  );
 
   const activeSpec = useMemo(
     () =>

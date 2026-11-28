@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useActiveInterval } from "@/lib/hooks/useActiveInterval";
 import { QRCodeSVG } from "qrcode.react";
 import { Send, Link2Off, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,11 +32,7 @@ export function TelegramLinkSection({ userId }: { userId: string }) {
   }, [load]);
 
   // While the QR is shown, poll so the badge flips as soon as /start is pressed.
-  useEffect(() => {
-    if (!url || linked) return;
-    const t = setInterval(load, 4000);
-    return () => clearInterval(t);
-  }, [url, linked, load]);
+  useActiveInterval(load, 4000, Boolean(url) && !linked);
 
   const createLink = async () => {
     setBusy(true);

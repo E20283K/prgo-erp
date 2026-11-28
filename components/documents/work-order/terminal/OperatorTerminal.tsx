@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useActiveInterval } from "@/lib/hooks/useActiveInterval";
 import {
   CheckCircle2,
   Pause,
@@ -193,10 +194,7 @@ export function OperatorTerminal() {
     );
   }, [currentUser]);
 
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
+  useActiveInterval(() => setNowMs(Date.now()), 1000);
 
   useEffect(() => {
     (async () => {
@@ -236,9 +234,8 @@ export function OperatorTerminal() {
   // The queue changes from other screens too: refresh it every half minute.
   useEffect(() => {
     void loadQueue();
-    const id = setInterval(() => void loadQueue(), 30000);
-    return () => clearInterval(id);
   }, [loadQueue]);
+  useActiveInterval(() => void loadQueue(), 30000, Boolean(machineId));
 
   // No machine picked: the whole shop as tiles, refreshed like the queue.
   const loadFloor = useCallback(async () => {
@@ -255,12 +252,9 @@ export function OperatorTerminal() {
   useEffect(() => {
     if (machineId) return;
     const first = setTimeout(() => void loadFloor(), 0);
-    const id = setInterval(() => void loadFloor(), 30000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(id);
-    };
+    return () => clearTimeout(first);
   }, [machineId, loadFloor]);
+  useActiveInterval(() => void loadFloor(), 30000, !machineId);
 
   const pickMachine = (id: string) => {
     setMachineId(id);

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { useActiveInterval } from "@/lib/hooks/useActiveInterval";
 import {
   Factory,
   Layers,
@@ -209,11 +210,9 @@ export function ShiftTimelineTab({
   const hasActiveRunningOp = operations.some((op) => op.status === "In Progress" || op.status === "Paused");
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
-    if (!hasActiveRunningOp) return;
-    setNowMs(Date.now());
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
+    if (hasActiveRunningOp) setNowMs(Date.now());
   }, [hasActiveRunningOp]);
+  useActiveInterval(() => setNowMs(Date.now()), 1000, hasActiveRunningOp);
   const { totalElapsedSeconds, totalPlannedHours } = useMemo(() => {
     let elapsed = 0;
     let planned = 0;

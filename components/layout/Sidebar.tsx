@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useActiveInterval } from "@/lib/hooks/useActiveInterval";
 import {
   ChevronRight,
   ChevronsUpDown,
@@ -133,14 +134,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   React.useEffect(() => {
     if (!currentUser) return;
     loadNavBadges();
-    const timer = window.setInterval(loadNavBadges, BADGE_REFRESH_MS);
     const onFocus = () => loadNavBadges();
     window.addEventListener("focus", onFocus);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-    };
+    return () => window.removeEventListener("focus", onFocus);
   }, [currentUser, loadNavBadges]);
+  useActiveInterval(loadNavBadges, BADGE_REFRESH_MS, Boolean(currentUser));
 
   React.useEffect(() => {
     if (currentUser) loadNavBadges();

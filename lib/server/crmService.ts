@@ -1,4 +1,5 @@
 import { db, type DbExec } from "@/db";
+import { cachedCompanyId } from "./companyIdCache";
 import {
   clients,
   clientContacts,
@@ -24,6 +25,10 @@ import type {
  * Korxona kodi bo'yicha korxona ID sini topish (default: PRINTGOO)
  */
 export async function getCompanyIdByCode(code: string = "PRINTGOO"): Promise<string> {
+  return cachedCompanyId("crm", code, () => getCompanyIdByCodeUncached(code));
+}
+
+async function getCompanyIdByCodeUncached(code: string = "PRINTGOO"): Promise<string> {
   if (code) {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code);
     if (isUuid) {

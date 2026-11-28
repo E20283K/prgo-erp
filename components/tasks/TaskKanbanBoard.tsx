@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TaskItem, TaskStatus, TaskPriority, TaskRoleCategory, useTaskStore } from "@/store/taskStore";
+import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/utils";
 
 interface TaskKanbanBoardProps {
@@ -36,7 +37,9 @@ interface TaskKanbanBoardProps {
 
 export function TaskKanbanBoard({ tasks }: TaskKanbanBoardProps) {
   const t = useTranslations("Tasks");
-  const { selectTask, setTaskStatus, setCreateModalOpen } = useTaskStore();
+  const { selectTask, setTaskStatus, setCreateModalOpen } = useTaskStore(
+    useShallow((s) => ({ selectTask: s.selectTask, setTaskStatus: s.setTaskStatus, setCreateModalOpen: s.setCreateModalOpen }))
+  );
 
   const columns: { id: TaskStatus; title: string; color: string; icon: any }[] = [
     { id: "pending", title: t("statusPending"), color: "border-zinc-300 dark:border-zinc-700 bg-zinc-500/10", icon: Clock },
