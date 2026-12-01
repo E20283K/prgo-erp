@@ -576,6 +576,7 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
             <span>Chiquvchi ombor (Qayerdan) *</span>
           </Label>
           <WarehouseSelect
+            includeShop
             value={doc.from}
             disabled={isLocked}
             onValueChange={(val) => handleFieldChange("from", val.warehouseName)}
@@ -591,6 +592,7 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
             <span>Qabul qiluvchi ombor (Qayerga) *</span>
           </Label>
           <WarehouseSelect
+            includeShop
             value={doc.to}
             disabled={isLocked}
             onValueChange={(val) => handleFieldChange("to", val.warehouseName)}

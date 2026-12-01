@@ -24,6 +24,7 @@ import {
 import { eq, desc, and, or, sql, inArray, isNull } from "drizzle-orm";
 import { getNextReceiptNumber, getNextShipmentNumber, getNextMaterialSku, getNextMovementNumber, getNextInventoryCountNumber, getNextManifestNumber, lockNumbering } from "./numberingService";
 import { emitNotification } from "./notificationService";
+import { isShopLocation } from "@/lib/shopFloor";
 import { upsertDeliveryAct, cancelDeliveryAct, getCompanyVatRate } from "./financeService";
 import { applySalePostedEffects, reverseSalePostedEffects } from "./tradingService";
 import { getCompanyIdByCode as resolveCompanyId, resolveClient, unknownClientMessage } from "./crmService";
@@ -1475,6 +1476,118 @@ async function consumeWorkOrderReservation(
   await tx.update(workOrders).set({ dimensions: dims, updatedAt: new Date() }).where(eq(workOrders.id, wo.id));
 }
 
+/** Rezervni to'g'ridan-to'g'ri o'zgartirish: 0 dan past va qoldiqdan yuqori bo'lmaydi. */
+async function bumpReserved(tx: DbExec, companyId: string, locationName: string, sku: string, delta: number) {
+  const [row] = await tx
+    .select()
+    .from(warehouseStockBalances)
+    .where(
+      and(
+        eq(warehouseStockBalances.companyId, companyId),
+        eq(warehouseStockBalances.locationName, locationName),
+        eq(warehouseStockBalances.sku, sku)
+      )
+    )
+    .for("update")
+    .limit(1);
+  if (!row) return;
+  const stock = Number(row.stockLevel) || 0;
+  const next = Math.round(Math.min(stock, Math.max(0, (Number(row.reserved) || 0) + delta)) * 1000) / 1000;
+  await tx
+    .update(warehouseStockBalances)
+    .set({ reserved: next.toString(), available: Math.max(0, stock - next).toString(), updatedAt: new Date() })
+    .where(eq(warehouseStockBalances.id, row.id));
+}
+
+/**
+ * Ko'chirishda buyurtmalarning manbadagi rezervini qabul qiluvchi lokatsiyaga o'tkazadi (eng eski buyurtmadan).
+ * Sexga ko'chirishda — ko'chirilgan miqdor qadar (paddon shu ishlar uchun olib ketiladi); boshqa ko'chirishda —
+ * faqat bo'sh qoldiq yetmagan qismi. Manbadagi band shu yerda yechiladi; qabul tomonidagi band qoldiq
+ * kirgandan keyin chaqiruvchi tomonidan qo'shiladi (qaytgan xarita bo'yicha).
+ */
+async function relocateTransferReservations(
+  tx: DbExec,
+  companyId: string,
+  from: string,
+  to: string,
+  sentBySku: Map<string, number>,
+  receivedBySku: Map<string, number>
+) {
+  const moved = new Map<string, number>();
+  if (!from || !to || from === to) return moved;
+  const toShop = isShopLocation(to);
+  const woCache = new Map<string, { id: string; dims: any; changed: boolean }>();
+
+  for (const [sku, sent] of sentBySku) {
+    const received = receivedBySku.get(sku) ?? sent;
+    let left = 0;
+    if (toShop) {
+      left = Math.min(sent, received);
+    } else {
+      const [row] = await tx
+        .select()
+        .from(warehouseStockBalances)
+        .where(
+          and(
+            eq(warehouseStockBalances.companyId, companyId),
+            eq(warehouseStockBalances.locationName, from),
+            eq(warehouseStockBalances.sku, sku)
+          )
+        )
+        .limit(1);
+      const free = row ? Number(row.stockLevel) - Number(row.reserved) : 0;
+      left = Math.min(Math.max(0, sent - free), received);
+    }
+    if (!(left > 1e-9)) continue;
+
+    const candidates = await tx
+      .select({ id: workOrders.id, dimensions: workOrders.dimensions })
+      .from(workOrders)
+      .where(
+        and(
+          eq(workOrders.companyId, companyId),
+          sql`${workOrders.dimensions}->'materialFlow'->'reservations' @> ${JSON.stringify([{ sku, locationName: from }])}::jsonb`
+        )
+      )
+      .orderBy(workOrders.createdAt)
+      .for("update");
+
+    let total = 0;
+    for (const c of candidates) {
+      if (left <= 1e-9) break;
+      const entry = woCache.get(c.id) || { id: c.id, dims: { ...((c.dimensions as any) || {}) }, changed: false };
+      woCache.set(c.id, entry);
+      const flow = { ...(entry.dims.materialFlow || {}) };
+      if (flow.closedAt) continue;
+      const reservations: any[] = (Array.isArray(flow.reservations) ? flow.reservations : []).map((r: any) => ({ ...r }));
+      for (const r of reservations) {
+        if (left <= 1e-9) break;
+        if (r.sku !== sku || r.locationName !== from || !(Number(r.qty) > 0)) continue;
+        const take = Math.round(Math.min(Number(r.qty), left) * 1000) / 1000;
+        r.qty = Math.round((Number(r.qty) - take) * 1000) / 1000;
+        const dest = reservations.find((x) => x.sku === sku && x.locationName === to);
+        if (dest) dest.qty = Math.round((Number(dest.qty) + take) * 1000) / 1000;
+        else reservations.push({ sku, name: r.name, unit: r.unit, locationName: to, qty: take });
+        left = Math.round((left - take) * 1000) / 1000;
+        total += take;
+      }
+      flow.reservations = reservations.filter((r) => Number(r.qty) > 1e-9);
+      entry.dims = { ...entry.dims, materialFlow: flow };
+      entry.changed = true;
+    }
+    if (total > 1e-9) {
+      await bumpReserved(tx, companyId, from, sku, -total);
+      moved.set(sku, Math.round(total * 1000) / 1000);
+    }
+  }
+
+  for (const e of woCache.values()) {
+    if (!e.changed) continue;
+    await tx.update(workOrders).set({ dimensions: e.dims, updatedAt: new Date() }).where(eq(workOrders.id, e.id));
+  }
+  return moved;
+}
+
 export async function upsertWarehouseMovement(
   payload: any,
   companyCode: string = "PRINTGOO",
@@ -1482,6 +1595,8 @@ export async function upsertWarehouseMovement(
     tx?: DbExec;
     /** Chaqiruvchi buyurtma rezervini o'zi yechgan (xomashyo oqimi xizmati) */
     reservationHandled?: boolean;
+    /** Ko'chirishda buyurtma rezervlari manbada qoladi (xomashyo oqimining avto ko'chirishi) */
+    keepReservations?: boolean;
   } = {}
 ) {
   const companyId = await getCompanyIdByCode(companyCode);
@@ -1639,6 +1754,19 @@ export async function upsertWarehouseMovement(
       await consumeWorkOrderReservation(tx, companyId, values.workOrderId, values.fromLocationName, sumBySku(lines, (l) => l.qty));
     }
 
+    // Ko'chirishda buyurtma rezervlari material bilan birga ko'chadi (Ombor → Sex: paddon o'z ishlari bilan)
+    const movedReservations =
+      movementType === "Transfer" && !opts.keepReservations
+        ? await relocateTransferReservations(
+            tx,
+            companyId,
+            values.fromLocationName,
+            values.toLocationName,
+            sumBySku(lines, (l) => l.qty),
+            sumBySku(lines, (l) => l.rcvQty)
+          )
+        : null;
+
     // Chiqim tomonida bo'sh qoldiq (stock - reserved) yetarliligini oldindan tekshirish
     if (isOutgoing) {
       await assertStockAvailable(tx, companyId, values.fromLocationName, sumBySku(lines, (l) => l.qty));
@@ -1780,6 +1908,11 @@ export async function upsertWarehouseMovement(
           sheetFormat: line.sheetFormat,
           unitPriceUsd,
         });
+      }
+    }
+    if (movedReservations) {
+      for (const [sku, qty] of movedReservations) {
+        await bumpReserved(tx, companyId, values.toLocationName, sku, qty);
       }
     }
     if (pricedItems) {

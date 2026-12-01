@@ -149,7 +149,7 @@ export function MaterialFlowPanel({
     }
   };
 
-  // Sexga berish faqat ombor modulida (ISS hujjati buyurtma raqami bilan) — bu yerda holat va hujjatlar ko'rinadi
+  // Buyurtmaga berish ish boshlanganda Sex qoldig'idan avtomatik (yoki ombor modulida ISS hujjati bilan)
   const openClose = () => {
     const next: Record<string, string> = {};
     for (const l of lines) {
@@ -168,7 +168,8 @@ export function MaterialFlowPanel({
     setMode(null);
     onClosed?.(json.materials || [], json.materialIssueDocNo);
     const docs: string[] = json.documents || [];
-    const hasReturn = docs.some((n) => n.startsWith("RET-"));
+    const flowDocs: MaterialFlowView["docs"] = json.data?.docs || [];
+    const hasReturn = flowDocs.some((d) => d.pending && d.type === "ProductionReturn" && docs.includes(d.number));
     toast.add({
       title: "Sarf yakunlandi",
       description: docs.length
@@ -333,7 +334,7 @@ export function MaterialFlowPanel({
               <div className="pt-2 text-[11px] text-muted-foreground flex items-center gap-3">
                 <span className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-300">
                   <Undo2 className="size-3" />
-                  Omborga qaytadi
+                  Sexga qaytadi
                 </span>
                 <span className="text-amber-700 dark:text-amber-300">+ Qo&apos;shimcha beriladi</span>
               </div>
@@ -373,12 +374,13 @@ function FlowTable({ lines, outside = [] }: { lines: MaterialFlowLine[]; outside
       <thead className="text-[11px] text-muted-foreground bg-muted/40 sticky top-0">
         <tr className="h-7">
           <th className="text-left px-2 font-medium">Xomashyo</th>
-          <th className="text-left px-2 font-medium">Ombor</th>
+          <th className="text-left px-2 font-medium">Band joyi</th>
           <th className="text-right px-2 font-medium">Reja</th>
           <th className="text-right px-2 font-medium">Band</th>
           <th className="text-right px-2 font-medium">Berilgan</th>
           <th className="text-right px-2 font-medium">Qaytarilgan</th>
-          <th className="text-right px-2 font-medium">Bo&apos;sh</th>
+          <th className="text-right px-2 font-medium" title="Sexdagi bo'sh qoldiq">Sex</th>
+          <th className="text-right px-2 font-medium" title="Ombordagi bo'sh qoldiq">Ombor</th>
           <th className="text-left px-2 font-medium">Birlik</th>
         </tr>
       </thead>
@@ -393,6 +395,7 @@ function FlowTable({ lines, outside = [] }: { lines: MaterialFlowLine[]; outside
             <td className="px-2 text-right tabular-nums">{fmt(l.reserved)}</td>
             <td className="px-2 text-right tabular-nums">{fmt(l.issued)}</td>
             <td className="px-2 text-right tabular-nums">{fmt(l.returned)}</td>
+            <td className="px-2 text-right tabular-nums text-muted-foreground">{fmt(l.shopFree ?? 0)}</td>
             <td className="px-2 text-right tabular-nums text-muted-foreground">{fmt(l.free)}</td>
             <td className="px-2 text-muted-foreground">{l.unit}</td>
           </tr>
@@ -414,7 +417,7 @@ function FlowTable({ lines, outside = [] }: { lines: MaterialFlowLine[]; outside
               </span>
             </td>
             <td className="px-2 text-right tabular-nums">{fmt(o.plan)}</td>
-            <td className="px-2 text-right text-muted-foreground" colSpan={4}>
+            <td className="px-2 text-right text-muted-foreground" colSpan={5}>
               —
             </td>
             <td className="px-2 text-muted-foreground">{o.unit}</td>

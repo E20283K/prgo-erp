@@ -6,6 +6,7 @@ import { getCompanyIdByCode } from "./crmService";
 import { resolveOperatorEmployeeId, syncPieceworkFromJournal } from "./pieceworkSyncService";
 import { verifyOperatorToken } from "./terminalIdentityService";
 import { deriveWorkOrderStatus } from "@/lib/workOrderStatus";
+import { onWorkOrderStageChange } from "./workOrderMaterialService";
 import { parseShiftSchedule, plantClock, shiftAt, type ShiftInterval } from "@/lib/shiftSchedule";
 import type { ShiftEvent } from "@/components/documents/work-order/types";
 import { getStepTimeline, type StepPhase } from "@/components/documents/work-order/utils/stepTimeline";
@@ -53,6 +54,14 @@ export async function syncOrderStageFromSteps(workOrderId: string) {
       updatedAt: new Date(),
     })
     .where(eq(workOrders.id, workOrderId));
+
+  if (stage !== wo.stage) {
+    try {
+      await onWorkOrderStageChange(workOrderId, wo.stage, stage);
+    } catch (e) {
+      console.warn("[WorkOrder] Xomashyo avto amali bajarilmadi:", e);
+    }
+  }
 }
 
 /**

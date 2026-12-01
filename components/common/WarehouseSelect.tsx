@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/popover";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
+import { SHOP_LOCATION } from "@/lib/shopFloor";
 
 export interface WarehouseItem {
   id: string;
@@ -45,6 +46,8 @@ export interface WarehouseSelectProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  /** Har tashkilot ostida "Sex" lokatsiyasi ham ko'rsatiladi (ko'chirish hujjatlari uchun) */
+  includeShop?: boolean;
 }
 
 interface CompanyGroup {
@@ -90,6 +93,7 @@ export function WarehouseSelect({
   placeholder = "Omborni tanlang...",
   className,
   disabled = false,
+  includeShop = false,
 }: WarehouseSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -131,8 +135,28 @@ export function WarehouseSelect({
             })
           ),
       }))
-      .filter((g) => g.warehouses.length > 0);
-  }, [companiesList, warehousesList]);
+      .filter((g) => g.warehouses.length > 0)
+      .map((g) =>
+        includeShop
+          ? {
+              ...g,
+              warehouses: [
+                ...g.warehouses,
+                {
+                  id: `shop:${g.companyId}`,
+                  code: "SEX",
+                  name: SHOP_LOCATION,
+                  type: "shop_floor",
+                  branchId: null,
+                  companyId: g.companyId,
+                  companyName: g.companyName,
+                  fullLabel: `${g.companyName} · ${SHOP_LOCATION}`,
+                },
+              ],
+            }
+          : g
+      );
+  }, [companiesList, warehousesList, includeShop]);
 
   const allWarehouses = React.useMemo<WarehouseItem[]>(
     () => groups.flatMap((g) => g.warehouses),

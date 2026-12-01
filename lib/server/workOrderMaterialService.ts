@@ -1,17 +1,19 @@
 /**
- * Buyurtma xomashyosi oqimi: reja (BOM) → rezerv → sexga berish (ISS) → yakuniy sarf / qaytarish (RET).
+ * Buyurtma xomashyosi oqimi: reja (BOM) → rezerv → Ombor → Sex → buyurtmaga berish (ISS) → sarf / qaytarish (RET).
  *
  * - Reja: `work_orders.dimensions.materials` (BOM). Omborga ta'sir qilmaydi.
- * - Rezerv: `warehouse_stock_balances.reserved` oshadi; buyurtmadagi band miqdor
- *   `dimensions.materialFlow.reservations` da saqlanadi (sexga berilgani sari kamayadi).
- * - Sexga berish: `ProductionIssue` hujjati; berilgan miqdor rezervdan yechiladi.
- * - Yakunlash: haqiqiy sarf kiritiladi; sexda ortgani RET bilan qaytadi, yetmagani qo'shimcha ISS
- *   bilan beriladi, qolgan rezerv bo'shatiladi.
+ * - Rezerv: avval Sex qoldig'idan, yetmagani ombordan band qilinadi (`warehouse_stock_balances.reserved`);
+ *   buyurtmadagi band miqdor `dimensions.materialFlow.reservations` da saqlanadi.
+ * - Ombor → Sex: buyurtmaga bog'lanmagan Transfer (paddon); ko'chgan materialning rezervi Sexga o'tadi.
+ * - Buyurtmaga berish: Sex qoldig'idan `ProductionIssue`. Sexda yetmasa, yetmagan qismi ombordan
+ *   avtomatik ko'chiriladi (Transfer hujjati bilan) va omborchiga xabar boradi.
+ * - Yakunlash: haqiqiy sarf kiritiladi; ortgani Sex qoldig'iga qaytadi, yetmagani Sexdan qo'shimcha beriladi.
  *
  * Berilgan / qaytarilgan miqdor har doim ombor hujjatlaridan hisoblanadi (yagona haqiqat manbai).
  */
 import { db, type DbExec } from "@/db";
-import { warehouseMovements, warehouseStockBalances, workOrders } from "@/db/schema";
+import { companies, warehouseMovements, warehouseStockBalances, workOrders } from "@/db/schema";
+import { SHOP_LOCATION, isShopLocation } from "@/lib/shopFloor";
 import { and, eq, inArray } from "drizzle-orm";
 import { getCompanyIdByCode, upsertWarehouseMovement } from "./warehouseService";
 import { emitNotification } from "./notificationService";
@@ -47,8 +49,10 @@ export interface MaterialFlowLine {
   /** Sexda turgan (berilgan − qaytarilgan) */
   net: number;
   locationName: string;
-  /** Rezerv qilinadigan ombordagi bo'sh qoldiq (shu buyurtma rezervi hisobga olinmagan) */
+  /** Ombordagi bo'sh qoldiq (shu buyurtma rezervi hisobga olinmagan) */
   free: number;
+  /** Sexdagi bo'sh qoldiq */
+  shopFree: number;
 }
 
 export interface MaterialFlowDoc {
@@ -307,9 +311,9 @@ function freeOf(stock: StockRow[], sku: string, loc: string) {
   return row ? Math.max(0, Number(row.stockLevel) - Number(row.reserved)) : 0;
 }
 
-/** Rezerv qaysi ombordan: avvalgi rezerv → BOM da ko'rsatilgan → bo'sh qoldig'i eng ko'p ombor */
+/** Rezerv qaysi ombordan (Sexdan tashqari): avvalgi rezerv → BOM da ko'rsatilgan → bo'sh qoldig'i eng ko'p ombor */
 function pickLocation(stock: StockRow[], line: PlanLine, previous?: string) {
-  const rows = stock.filter((s) => s.sku === line.sku);
+  const rows = stock.filter((s) => s.sku === line.sku && !isShopLocation(s.locationName));
   if (previous && rows.some((r) => r.locationName === previous)) return previous;
   if (line.preferredLocation && rows.some((r) => r.locationName === line.preferredLocation)) return line.preferredLocation;
   const best = [...rows].sort(
@@ -338,8 +342,13 @@ function buildView(
     const issued = issuedState.issued.get(sku) || 0;
     const returned = issuedState.returned.get(sku) || 0;
     const stockRow = stock.find((s) => s.sku === sku);
-    const locationName =
-      res[0]?.locationName || (p ? pickLocation(stock, p) : "") || [...(issuedState.netByLoc.get(sku)?.keys() || [])][0] || "";
+    const resLocs = [...new Set(res.map((r) => r.locationName))];
+    const whLoc =
+      resLocs.find((l) => !isShopLocation(l)) ||
+      (p ? pickLocation(stock, p) : "") ||
+      [...(issuedState.netByLoc.get(sku)?.keys() || [])].find((l) => !isShopLocation(l)) ||
+      "";
+    const locationName = resLocs.length > 0 ? resLocs.join(" + ") : whLoc;
     lines.push({
       sku,
       name: p?.name || res[0]?.name || stockRow?.name || sku,
@@ -351,7 +360,8 @@ function buildView(
       returned: round3(returned),
       net: round3(issued - returned),
       locationName,
-      free: round3(locationName ? freeOf(stock, sku, locationName) : 0),
+      free: round3(whLoc ? freeOf(stock, sku, whLoc) : 0),
+      shopFree: round3(freeOf(stock, sku, SHOP_LOCATION)),
     });
   }
   const anyIssued = lines.some((l) => l.issued > EPS);
@@ -415,10 +425,17 @@ export async function reserveWorkOrderMaterials(docNoOrId: string, companyCode =
       const net = (issuedState.issued.get(line.sku) || 0) - (issuedState.returned.get(line.sku) || 0);
       const need = round3(Math.max(0, line.plan - net));
       if (need <= EPS) continue;
-      const prev = flow.reservations.find((r) => r.sku === line.sku)?.locationName;
-      const loc = pickLocation(stock, line, prev);
-      const got = loc ? round3(await adjustReserved(tx, companyId, loc, line.sku, need)) : 0;
-      if (got > EPS) next.push({ sku: line.sku, name: line.name, unit: line.unit, locationName: loc, qty: got });
+      // Avval sexda turgan materialdan, yetmagani ombordan
+      const fromShop = round3(await adjustReserved(tx, companyId, SHOP_LOCATION, line.sku, need));
+      if (fromShop > EPS) next.push({ sku: line.sku, name: line.name, unit: line.unit, locationName: SHOP_LOCATION, qty: fromShop });
+      let got = fromShop;
+      if (got + EPS < need) {
+        const prev = flow.reservations.find((r) => r.sku === line.sku && !isShopLocation(r.locationName))?.locationName;
+        const loc = pickLocation(stock, line, prev);
+        const fromWh = loc ? round3(await adjustReserved(tx, companyId, loc, line.sku, round3(need - got))) : 0;
+        if (fromWh > EPS) next.push({ sku: line.sku, name: line.name, unit: line.unit, locationName: loc, qty: fromWh });
+        got = round3(got + fromWh);
+      }
       if (got + EPS < need) shortages.push(`${line.name}: kerak ${fmtQty(need)}, band ${fmtQty(got)} ${line.unit}`);
     }
 
@@ -458,67 +475,186 @@ interface IssueInput {
   pressMachine?: string;
 }
 
-/** Bir ombordan bir ISS hujjati. Berilgan miqdor shu SKU rezervidan yechiladi. */
+interface IssueLine {
+  sku: string;
+  name: string;
+  unit: string;
+  /** Sexda yetmasa, shu ombordan ko'chiriladi (bo'sh bo'lsa — bo'sh qoldig'i eng ko'p ombor) */
+  locationName: string;
+  qty: number;
+}
+
+interface AutoTransfer {
+  number: string;
+  from: string;
+  total: number;
+  unit: string;
+  workOrderNo: string;
+}
+
+/** Sexdagi bo'sh qoldiq (qatorni qulflab) */
+async function shopFreeOf(tx: DbExec, companyId: string, sku: string) {
+  const [row] = await tx
+    .select()
+    .from(warehouseStockBalances)
+    .where(
+      and(
+        eq(warehouseStockBalances.companyId, companyId),
+        eq(warehouseStockBalances.locationName, SHOP_LOCATION),
+        eq(warehouseStockBalances.sku, sku)
+      )
+    )
+    .for("update")
+    .limit(1);
+  return row ? Math.max(0, Number(row.stockLevel) - Number(row.reserved)) : 0;
+}
+
+/**
+ * Buyurtmaga Sex qoldig'idan berish (bitta ISS hujjati). Avval shu buyurtmaning rezervi (qaysi
+ * lokatsiyada bo'lsa ham) yechiladi; Sexda yetmagan qism ombordan avtomatik ko'chiriladi.
+ */
 async function issueLines(
   tx: DbExec,
   companyId: string,
   companyCode: string,
   wo: { docNo: string; productName: string; pressMachine: string | null },
   flow: MaterialFlowState,
-  lines: Array<{ sku: string; name: string; unit: string; locationName: string; qty: number }>,
+  lines: IssueLine[],
   input: { operator?: string; pressMachine?: string; note: string }
 ) {
-  const byLoc = new Map<string, typeof lines>();
-  for (const l of lines) {
-    if (!(l.qty > EPS)) continue;
-    if (!l.locationName) throw new Error(`${l.name}: ombor aniqlanmadi.`);
-    byLoc.set(l.locationName, [...(byLoc.get(l.locationName) || []), l]);
-  }
+  const group = lines.filter((l) => l.qty > EPS);
   const numbers: string[] = [];
-  for (const [loc, group] of byLoc) {
-    // Avval o'z rezervimizni bo'shatamiz — aks holda bo'sh qoldiq tekshiruvi o'z rezervimizga uriladi
-    for (const l of group) {
-      const res = flow.reservations.find((r) => r.sku === l.sku && r.locationName === loc);
-      if (!res) continue;
-      const take = Math.min(res.qty, l.qty);
-      await adjustReserved(tx, companyId, loc, l.sku, -take);
+  const autoTransfers: AutoTransfer[] = [];
+  if (group.length === 0) return { numbers, autoTransfers };
+
+  // 1. O'z rezervimizni bo'shatamiz (Sexdagisidan boshlab) — aks holda bo'sh qoldiq tekshiruvi unga uriladi
+  for (const l of group) {
+    let left = l.qty;
+    const mine = flow.reservations
+      .filter((r) => r.sku === l.sku)
+      .sort((a, b) => Number(isShopLocation(b.locationName)) - Number(isShopLocation(a.locationName)));
+    for (const res of mine) {
+      if (left <= EPS) break;
+      const take = round3(Math.min(res.qty, left));
+      await adjustReserved(tx, companyId, res.locationName, l.sku, -take);
       res.qty = round3(res.qty - take);
+      left = round3(left - take);
     }
-    const total = group.reduce((s, l) => s + l.qty, 0);
-    const press = input.pressMachine || wo.pressMachine || "Sex";
+  }
+  flow.reservations = flow.reservations.filter((r) => r.qty > EPS);
+
+  // 2. Sexda yetmagan qismi ombordan Sexga ko'chiriladi
+  const stock = await loadStock(tx, companyId);
+  const transfers = new Map<string, IssueLine[]>();
+  for (const l of group) {
+    const short = round3(l.qty - (await shopFreeOf(tx, companyId, l.sku)));
+    if (short <= EPS) continue;
+    const sources = stock
+      .filter((s) => s.sku === l.sku && !isShopLocation(s.locationName))
+      .map((s) => ({ loc: s.locationName, free: Math.max(0, Number(s.stockLevel) - Number(s.reserved)) }))
+      .sort((a, b) => Number(b.loc === l.locationName) - Number(a.loc === l.locationName) || b.free - a.free);
+    let left = short;
+    for (const src of sources) {
+      if (left <= EPS) break;
+      const take = round3(Math.min(left, src.free));
+      if (take <= EPS) continue;
+      transfers.set(src.loc, [...(transfers.get(src.loc) || []), { ...l, locationName: src.loc, qty: take }]);
+      left = round3(left - take);
+    }
+    if (left > EPS) {
+      throw new Error(
+        `${l.name}: kerak ${fmtQty(l.qty)} ${l.unit}, sex va omborda bo'sh qoldiq ${fmtQty(round3(l.qty - left))}.`
+      );
+    }
+  }
+  for (const [loc, items] of transfers) {
+    const total = round3(items.reduce((s, l) => s + l.qty, 0));
     const rec = await upsertWarehouseMovement(
       {
         movementNumber: "",
-        movementType: "ProductionIssue",
+        movementType: "Transfer",
         status: "Completed",
         date: new Date().toISOString().slice(0, 10),
         from: loc,
-        to: press,
-        pressMachine: press,
+        to: SHOP_LOCATION,
         operator: input.operator || "",
-        workOrderId: wo.docNo,
         quantity: total,
         receivedQty: total,
-        unit: group[0].unit,
-        material: group.map((l) => l.name).join(", "),
-        reason: `${input.note} — ${wo.docNo} (${wo.productName})`,
-        items: group.map((l, i) => ({
+        unit: items[0].unit,
+        material: items.map((l) => l.name).join(", "),
+        reason: `Avto ko'chirish: sexda yetmadi — ${wo.docNo} (${wo.productName})`,
+        items: items.map((l, i) => ({
           id: `line-${i + 1}`,
           sku: l.sku,
           name: l.name,
-          quantity: round3(l.qty),
-          receivedQty: round3(l.qty),
+          quantity: l.qty,
+          receivedQty: l.qty,
           unit: l.unit,
         })),
       },
       companyCode,
-      // Rezerv yuqorida yechildi; buyurtma o'lchamlari tranzaksiya oxirida yoziladi
-      { tx, reservationHandled: true }
+      { tx, keepReservations: true }
     );
-    numbers.push(rec.movementNumber);
+    autoTransfers.push({ number: rec.movementNumber, from: loc, total, unit: items[0].unit, workOrderNo: wo.docNo });
   }
-  flow.reservations = flow.reservations.filter((r) => r.qty > EPS);
-  return numbers;
+
+  // 3. Sexdan buyurtmaga
+  const total = group.reduce((s, l) => s + l.qty, 0);
+  const press = input.pressMachine || wo.pressMachine || "Pechat";
+  const rec = await upsertWarehouseMovement(
+    {
+      movementNumber: "",
+      movementType: "ProductionIssue",
+      status: "Completed",
+      date: new Date().toISOString().slice(0, 10),
+      from: SHOP_LOCATION,
+      to: press,
+      pressMachine: press,
+      operator: input.operator || "",
+      workOrderId: wo.docNo,
+      quantity: total,
+      receivedQty: total,
+      unit: group[0].unit,
+      material: group.map((l) => l.name).join(", "),
+      reason: `${input.note} — ${wo.docNo} (${wo.productName})`,
+      items: group.map((l, i) => ({
+        id: `line-${i + 1}`,
+        sku: l.sku,
+        name: l.name,
+        quantity: round3(l.qty),
+        receivedQty: round3(l.qty),
+        unit: l.unit,
+      })),
+    },
+    companyCode,
+    // Rezerv yuqorida yechildi; buyurtma o'lchamlari tranzaksiya oxirida yoziladi
+    { tx, reservationHandled: true }
+  );
+  numbers.push(...autoTransfers.map((t) => t.number), rec.movementNumber);
+  return { numbers, autoTransfers };
+}
+
+/** Omborchiga: sexda yetmagan material hujjatsiz olib ketilgan bo'lishi mumkin — tekshirish uchun */
+async function notifyAutoTransfers(list: AutoTransfer[], companyCode: string) {
+  for (const t of list) {
+    try {
+      await emitNotification(
+        {
+          dedupKey: `shop-auto-transfer:${t.number}`,
+          severity: "warning",
+          category: "warehouse",
+          eventType: "shop_transfer:auto",
+          entityCode: t.number,
+          title: `Avto ko'chirish: ${t.number}`,
+          description: `${t.workOrderNo}: sexda yetmagan ${fmtQty(t.total)} ${t.unit} "${t.from}" omboridan sexga ko'chirildi. Tekshiring.`,
+          link: { module: "warehouse", subModule: "movements" },
+        },
+        companyCode
+      );
+    } catch {
+      /* hujjat ombor harakatlari ro'yxatida ko'rinadi */
+    }
+  }
 }
 
 export async function issueWorkOrderMaterials(docNoOrId: string, companyCode = "PRINTGOO", input: IssueInput = {}) {
@@ -543,14 +679,20 @@ export async function issueWorkOrderMaterials(docNoOrId: string, companyCode = "
       };
     };
 
-    let lines: Array<{ sku: string; name: string; unit: string; locationName: string; qty: number }>;
+    let lines: IssueLine[];
     if (input.lines && input.lines.length > 0) {
       lines = input.lines
         .map((l) => ({ sku: String(l.sku), qty: round3(Number(l.qty) || 0) }))
         .filter((l) => l.qty > EPS)
         .map((l) => ({ ...l, ...describe(l.sku) }));
     } else if (flow.reservations.length > 0) {
-      lines = flow.reservations.map((r) => ({ ...r }));
+      const bySku = new Map<string, IssueLine>();
+      for (const r of flow.reservations) {
+        const cur = bySku.get(r.sku);
+        if (cur) cur.qty = round3(cur.qty + r.qty);
+        else bySku.set(r.sku, { ...r, locationName: isShopLocation(r.locationName) ? "" : r.locationName });
+      }
+      lines = [...bySku.values()];
     } else {
       lines = plan.lines
         .map((p) => {
@@ -561,17 +703,18 @@ export async function issueWorkOrderMaterials(docNoOrId: string, companyCode = "
     }
     if (lines.length === 0) throw new Error("Sexga beriladigan material yo'q: reja to'liq berilgan yoki BOM bo'sh.");
 
-    const numbers = await issueLines(tx, companyId, companyCode, wo, flow, lines, {
+    const { numbers, autoTransfers } = await issueLines(tx, companyId, companyCode, wo, flow, lines, {
       operator: input.operator,
       pressMachine: input.pressMachine,
-      note: "Sexga berish",
+      note: "Buyurtmaga berish",
     });
 
     const dims = { ...((wo.dimensions as any) || {}) };
     dims.materialFlow = { ...((dims.materialFlow as any) || {}), reservations: flow.reservations };
     await writeDimensions(tx, wo.id, dims);
-    return { docNo: wo.docNo, numbers };
+    return { docNo: wo.docNo, numbers, autoTransfers };
   });
+  await notifyAutoTransfers(result.autoTransfers, companyCode);
   return { flow: await viewOf(db, companyId, result.docNo), documents: result.numbers };
 }
 
@@ -609,7 +752,7 @@ export async function closeWorkOrderMaterials(
     }
 
     const skus = new Set<string>([...plan.lines.map((l) => l.sku), ...issuedState.issued.keys(), ...actualBySku.keys()]);
-    const extra: Array<{ sku: string; name: string; unit: string; locationName: string; qty: number }> = [];
+    const extra: IssueLine[] = [];
     const returns = new Map<string, Array<{ sku: string; name: string; unit: string; qty: number }>>();
     const consumed = new Map<string, number>();
 
@@ -623,11 +766,11 @@ export async function closeWorkOrderMaterials(
       const unit = p?.unit || s?.unit || "sheets";
       const diff = round3(actual - net);
       if (diff > EPS) {
-        const res = flow.reservations.find((r) => r.sku === sku);
-        const loc = res?.locationName || (p ? pickLocation(stock, p) : s?.locationName || "");
+        const res = flow.reservations.find((r) => r.sku === sku && !isShopLocation(r.locationName));
+        const loc = res?.locationName || (p ? pickLocation(stock, p) : "");
         extra.push({ sku, name, unit, locationName: loc, qty: diff });
       } else if (diff < -EPS) {
-        // Ortgan material berilgan omborga qaytadi (eng ko'p berilgan ombordan boshlab)
+        // Ortgan material berilgan joyga qaytadi: Sexdan berilgani — Sexga (eng ko'p berilganidan boshlab)
         let left = -diff;
         const locs = [...(issuedState.netByLoc.get(sku) || new Map()).entries()].filter(([, q]) => q > EPS).sort((a, b) => b[1] - a[1]);
         for (const [loc, q] of locs) {
@@ -640,26 +783,28 @@ export async function closeWorkOrderMaterials(
     }
 
     const numbers: string[] = [];
+    let autoTransfers: AutoTransfer[] = [];
     if (extra.length > 0) {
-      numbers.push(
-        ...(await issueLines(tx, companyId, companyCode, wo, flow, extra, {
-          operator: input.operator,
-          pressMachine: input.pressMachine,
-          note: "Qo'shimcha sarf",
-        }))
-      );
+      const issued = await issueLines(tx, companyId, companyCode, wo, flow, extra, {
+        operator: input.operator,
+        pressMachine: input.pressMachine,
+        note: "Qo'shimcha sarf",
+      });
+      numbers.push(...issued.numbers);
+      autoTransfers = issued.autoTransfers;
     }
-    // Ortgan material omborga qoralama (Pending) RET bilan qaytadi: omborchi jismonan qabul qilib tasdiqlaganda
-    // qoldiq oshadi. Qabul qilingan miqdor oldindan to'ldiriladi — omborchi sanab tuzatadi.
+    // Sexga qaytgan material shu zahoti Sex qoldig'iga o'tadi (jismonan joyidan siljimaydi).
+    // Omborga (eski tartibda ombordan berilgan) qaytish qoralama (Pending): omborchi qabul qilib tasdiqlaydi.
     const pendingReturns: Array<{ number: string; location: string; total: number; unit: string }> = [];
     for (const [loc, group] of returns) {
       const total = group.reduce((s, l) => s + l.qty, 0);
-      const press = input.pressMachine || wo.pressMachine || "Sex";
+      const press = input.pressMachine || wo.pressMachine || "Pechat";
+      const toShop = isShopLocation(loc);
       const rec = await upsertWarehouseMovement(
         {
           movementNumber: "",
           movementType: "ProductionReturn",
-          status: "Pending",
+          status: toShop ? "Completed" : "Pending",
           date: new Date().toISOString().slice(0, 10),
           from: press,
           to: loc,
@@ -670,7 +815,7 @@ export async function closeWorkOrderMaterials(
           receivedQty: total,
           unit: group[0].unit,
           material: group.map((l) => l.name).join(", "),
-          reason: `Sexdan qaytarish (ortgan material) — ${wo.docNo} (${wo.productName})`,
+          reason: `${toShop ? "Sex qoldig'iga qaytarish" : "Sexdan qaytarish"} (ortgan material) — ${wo.docNo} (${wo.productName})`,
           items: group.map((l, i) => ({
             id: `line-${i + 1}`,
             sku: l.sku,
@@ -684,7 +829,7 @@ export async function closeWorkOrderMaterials(
         { tx }
       );
       numbers.push(rec.movementNumber);
-      pendingReturns.push({ number: rec.movementNumber, location: loc, total: round3(total), unit: group[0].unit });
+      if (!toShop) pendingReturns.push({ number: rec.movementNumber, location: loc, total: round3(total), unit: group[0].unit });
     }
 
     await releaseAll(tx, companyId, flow.reservations);
@@ -728,8 +873,9 @@ export async function closeWorkOrderMaterials(
       closedBy: actor?.name || input.operator || undefined,
     };
     await writeDimensions(tx, wo.id, dims);
-    return { docNo: wo.docNo, numbers, materials: nextMaterials, materialIssueDocNo: firstIssue, pendingReturns };
+    return { docNo: wo.docNo, numbers, materials: nextMaterials, materialIssueDocNo: firstIssue, pendingReturns, autoTransfers };
   });
+  await notifyAutoTransfers(result.autoTransfers, companyCode);
 
   for (const r of result.pendingReturns) {
     try {
@@ -757,4 +903,67 @@ export async function closeWorkOrderMaterials(
     materials: result.materials,
     materialIssueDocNo: result.materialIssueDocNo,
   };
+}
+
+// ─── Bosqichga bog'langan avtomatik amallar ──────────────────────────────────
+
+async function companyCodeOf(companyId: string) {
+  const [c] = await db.select({ code: companies.code }).from(companies).where(eq(companies.id, companyId)).limit(1);
+  return c?.code || "PRINTGOO";
+}
+
+/**
+ * Smena jurnalidagi bosqich o'zgarishi: ish boshlanganda reja Sex qoldig'idan buyurtmaga beriladi,
+ * ish tugaganda sarf yakunlanmagan bo'lsa — eslatma. Xatolar ishni to'xtatmaydi, xabar sifatida chiqadi.
+ */
+export async function onWorkOrderStageChange(workOrderId: string, prevStage: string | null, nextStage: string) {
+  const started = (s: string | null) => s === "In Production" || s === "Completed";
+  if (!started(nextStage)) return;
+  const [wo] = await db.select().from(workOrders).where(eq(workOrders.id, workOrderId)).limit(1);
+  if (!wo || wo.status === "Cancelled" || wo.status === "Draft") return;
+  const flow = readFlow(wo);
+  if (flow.closedAt) return;
+  const companyCode = await companyCodeOf(wo.companyId);
+
+  if (!started(prevStage)) {
+    const stock = await loadStock(db, wo.companyId);
+    const plan = buildPlan(wo, stock);
+    const issuedState = await loadIssued(db, wo.companyId, wo.docNo);
+    const nothingIssued = issuedState.issued.size === 0;
+    if (plan.lines.length > 0 && nothingIssued) {
+      try {
+        await issueWorkOrderMaterials(wo.id, companyCode, { operator: "Avto" });
+      } catch (e) {
+        await emitNotification(
+          {
+            dedupKey: `wo-material-issue-failed:${wo.docNo}`,
+            severity: "warning",
+            category: "warehouse",
+            eventType: "shop_issue:failed",
+            entityCode: wo.docNo,
+            title: `Xomashyo berilmadi: ${wo.docNo}`,
+            description: e instanceof Error ? e.message : String(e),
+            link: { module: "production", subModule: "work-orders" },
+          },
+          companyCode
+        ).catch(() => null);
+      }
+    }
+  }
+
+  if (nextStage === "Completed") {
+    await emitNotification(
+      {
+        dedupKey: `wo-material-close:${wo.docNo}`,
+        severity: "info",
+        category: "production",
+        eventType: "shop_issue:close_pending",
+        entityCode: wo.docNo,
+        title: `Sarfni yakunlang: ${wo.docNo}`,
+        description: `${wo.productName}: ish tugadi, xomashyoning haqiqiy sarfi kiritilmagan.`,
+        link: { module: "production", subModule: "work-orders" },
+      },
+      companyCode
+    ).catch(() => null);
+  }
 }
