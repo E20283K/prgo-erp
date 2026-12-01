@@ -24,7 +24,7 @@ import {
 import { eq, desc, and, or, sql, inArray, isNull } from "drizzle-orm";
 import { getNextReceiptNumber, getNextShipmentNumber, getNextMaterialSku, getNextMovementNumber, getNextInventoryCountNumber, getNextManifestNumber, lockNumbering } from "./numberingService";
 import { emitNotification } from "./notificationService";
-import { isShopLocation } from "@/lib/shopFloor";
+import { SHOP_COUNT_TOLERANCE, isShopLocation, varianceRatio } from "@/lib/shopFloor";
 import { upsertDeliveryAct, cancelDeliveryAct, getCompanyVatRate } from "./financeService";
 import { applySalePostedEffects, reverseSalePostedEffects } from "./tradingService";
 import { getCompanyIdByCode as resolveCompanyId, resolveClient, unknownClientMessage } from "./crmService";
@@ -1984,7 +1984,9 @@ export async function upsertInventoryCount(payload: any, companyCode: string = "
     updatedAt: new Date(),
   };
 
-  return db.transaction(async (tx) => {
+  // Sex inventarizatsiyasida me'yordan (±2%) oshgan farqlar — sex boshlig'iga xabar uchun
+  const outOfTolerance: Array<{ sku: string; name: string; unit: string; system: number; actual: number }> = [];
+  const record = await db.transaction(async (tx) => {
     // Raqam tranzaksiya ichida, seriya qulfi ostida beriladi
     if (isDraftCount) {
       await lockNumbering(tx, companyId, "INV");
@@ -2045,6 +2047,9 @@ export async function upsertInventoryCount(payload: any, companyCode: string = "
           );
         }
         const delta = line.actual - current;
+        if (Math.abs(varianceRatio(current, line.actual)) > SHOP_COUNT_TOLERANCE + 1e-9) {
+          outOfTolerance.push({ sku: line.sku, name: line.name, unit: line.unit, system: current, actual: line.actual });
+        }
         postedSystem += current;
         postedVariance += delta;
         if (Math.abs(delta) > 1e-9) {
@@ -2081,6 +2086,26 @@ export async function upsertInventoryCount(payload: any, companyCode: string = "
       .returning();
     return record;
   });
+
+  if (status === "Completed" && isShopLocation(values.locationName) && outOfTolerance.length > 0) {
+    const list = outOfTolerance
+      .map((l) => `${l.name}: ${fmtQty(l.actual - l.system)} ${l.unit} (${(varianceRatio(l.system, l.actual) * 100).toFixed(1)}%)`)
+      .join("; ");
+    await emitNotification(
+      {
+        dedupKey: `shop-count-variance:${record.countNumber}`,
+        severity: "warning",
+        category: "warehouse",
+        eventType: "shop_count:variance",
+        entityCode: record.countNumber,
+        title: `Sex inventarizatsiyasi: me'yordan tashqari farq`,
+        description: `${record.countNumber}: ${list}. Me'yor ±${SHOP_COUNT_TOLERANCE * 100}%.`,
+        link: { module: "warehouse", subModule: "inventory" },
+      },
+      companyCode
+    ).catch(() => null);
+  }
+  return record;
 }
 
 // ─── 7. Finished Goods (Tayyor Mahsulot Zaxirasi) ──────────────────────────────

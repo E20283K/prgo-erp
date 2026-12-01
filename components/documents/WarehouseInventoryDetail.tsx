@@ -43,6 +43,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { gsmOf, sheetsFromKg } from "@/lib/paperWeight";
+import { SHOP_COUNT_TOLERANCE, varianceRatio } from "@/lib/shopFloor";
 
 const DataEditor = dynamic(
   () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
@@ -55,8 +57,11 @@ export interface InventoryLineItem {
   name: string;
   category?: string;
   sheetFormat?: string;
+  grammage?: number;
   unit: string;
   systemQty: number;
+  /** Tarozida tortilgan og'irlik — varaqli materialda haqiqiy son shundan hisoblanadi */
+  weighedKg?: number;
   actualQty: number;
   variance: number;
   unitPriceUsd: number;
@@ -82,6 +87,21 @@ export const CATEGORY_FILTER_LABELS: Record<string, string> = {
   "Inks & Plates": "Bo'yoq va plastina",
   Offcuts: "Delovoy otxodlar",
 };
+
+const INVENTORY_COLUMNS: GridColumn[] = [
+  { id: "index", title: "№", width: 45, icon: GridColumnIcon.HeaderRowID },
+  { id: "sku", title: "SKU Kodi", width: 110, icon: GridColumnIcon.HeaderReference },
+  { id: "name", title: "Material Nomi", width: 280, icon: GridColumnIcon.HeaderString },
+  { id: "sheetFormat", title: "Format", width: 110, icon: GridColumnIcon.HeaderString },
+  { id: "unit", title: "Birlik", width: 75, icon: GridColumnIcon.HeaderString },
+  { id: "systemQty", title: "Dasturda (System)", width: 125, icon: GridColumnIcon.HeaderNumber },
+  { id: "weighedKg", title: "Tarozi, kg", width: 95, icon: GridColumnIcon.HeaderNumber },
+  { id: "actualQty", title: "Haqiqiy (Fakt)", width: 125, icon: GridColumnIcon.HeaderNumber },
+  { id: "variance", title: "Farq (Farq soni)", width: 120, icon: GridColumnIcon.HeaderNumber },
+  { id: "variancePct", title: "Farq %", width: 80, icon: GridColumnIcon.HeaderNumber },
+  { id: "varianceCostUsd", title: "Farq summasi ($)", width: 125, icon: GridColumnIcon.HeaderNumber },
+  { id: "notes", title: "Izoh", width: 200, icon: GridColumnIcon.HeaderTextTemplate },
+];
 
 export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
   const {
@@ -118,8 +138,10 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
           name: i.name || i.materialName || i.material || "Material",
           category: i.category || "Paper & Board",
           sheetFormat: i.sheetFormat || "",
+          grammage: Number(i.grammage) || undefined,
           unit: i.unit || "sheets",
           systemQty: sys,
+          weighedKg: Number(i.weighedKg) || undefined,
           actualQty: act,
           variance: vari,
           unitPriceUsd: price,
@@ -223,6 +245,7 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
         name: s.name,
         category: s.category,
         sheetFormat: s.sheetFormat || "",
+        grammage: s.grammage,
         unit: s.unit || "sheets",
         systemQty: sys,
         actualQty: sys, // Boshlang'ichda haqiqiy qoldiq = dastur qoldig'i
@@ -248,20 +271,37 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
     (cell: Item, newValue: EditableGridCell) => {
       if (isLocked) return;
       const [col, row] = cell;
-      if (col !== 6) return; // Column 6: Actual Qty
-
-      const newActual = Number(newValue.data) || 0;
+      const colId = INVENTORY_COLUMNS[col]?.id;
+      if (colId !== "actualQty" && colId !== "weighedKg" && colId !== "notes") return;
 
       setDoc((prev) => {
         const next = [...prev.items];
         const target = next[row];
         if (!target) return prev;
 
+        if (colId === "notes") {
+          next[row] = { ...target, notes: String(newValue.data ?? "") };
+          return { ...prev, items: next };
+        }
+
+        let newActual = target.actualQty;
+        let weighedKg = target.weighedKg;
+        if (colId === "weighedKg") {
+          weighedKg = Number(newValue.data) || undefined;
+          const sheets = weighedKg ? sheetsFromKg(weighedKg, gsmOf(target.grammage, target.name), target.sheetFormat) : null;
+          if (sheets === null) return prev;
+          newActual = sheets;
+        } else {
+          newActual = Number(newValue.data) || 0;
+          weighedKg = undefined;
+        }
+
         const vari = newActual - target.systemQty;
         const cost = Number((vari * target.unitPriceUsd).toFixed(2));
 
         next[row] = {
           ...target,
+          weighedKg,
           actualQty: newActual,
           variance: vari,
           varianceCostUsd: cost,
@@ -372,20 +412,7 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
     closeTab(tab.id);
   };
 
-  const columns = useMemo<GridColumn[]>(() => {
-    return [
-      { id: "index", title: "№", width: 45, icon: GridColumnIcon.HeaderRowID },
-      { id: "sku", title: "SKU Kodi", width: 110, icon: GridColumnIcon.HeaderReference },
-      { id: "name", title: "Material Nomi", width: 280, icon: GridColumnIcon.HeaderString },
-      { id: "sheetFormat", title: "Format", width: 110, icon: GridColumnIcon.HeaderString },
-      { id: "unit", title: "Birlik", width: 75, icon: GridColumnIcon.HeaderString },
-      { id: "systemQty", title: "Dasturda (System)", width: 125, icon: GridColumnIcon.HeaderNumber },
-      { id: "actualQty", title: "Haqiqiy (Fakt)", width: 125, icon: GridColumnIcon.HeaderNumber },
-      { id: "variance", title: "Farq (Farq soni)", width: 120, icon: GridColumnIcon.HeaderNumber },
-      { id: "varianceCostUsd", title: "Farq summasi ($)", width: 125, icon: GridColumnIcon.HeaderNumber },
-      { id: "notes", title: "Izoh", width: 200, icon: GridColumnIcon.HeaderTextTemplate },
-    ];
-  }, []);
+  const columns = INVENTORY_COLUMNS;
 
   const getContent = useCallback(
     (cell: Item): GridCell => {
@@ -446,6 +473,32 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
           contentAlign: "right",
           themeOverride: {
             textDark: isDark ? "#a1a1aa" : "#71717a",
+          },
+        };
+      }
+      if (colId === "weighedKg") {
+        const canWeigh = (item.unit || "sheets") === "sheets";
+        const val = Number(item.weighedKg) || 0;
+        return {
+          kind: GridCellKind.Number,
+          data: val || undefined,
+          displayData: val ? val.toLocaleString() : canWeigh ? "" : "—",
+          allowOverlay: !isLocked && canWeigh,
+          contentAlign: "right",
+        };
+      }
+      if (colId === "variancePct") {
+        const r = varianceRatio(Number(item.systemQty) || 0, Number(item.actualQty) || 0);
+        const out = Math.abs(r) > SHOP_COUNT_TOLERANCE + 1e-9;
+        return {
+          kind: GridCellKind.Text,
+          data: "",
+          displayData: r === 0 ? "—" : `${r > 0 ? "+" : ""}${(r * 100).toFixed(1)}%`,
+          allowOverlay: false,
+          contentAlign: "right",
+          themeOverride: {
+            textDark: out ? (isDark ? "#fbbf24" : "#b45309") : isDark ? "#a1a1aa" : "#71717a",
+            baseFontStyle: out ? "bold 12px monospace" : "12px monospace",
           },
         };
       }
@@ -526,6 +579,10 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
   const surplusCount = useMemo(() => doc.items.filter((i) => i.variance > 0).length, [doc.items]);
   const shortageCount = useMemo(() => doc.items.filter((i) => i.variance < 0).length, [doc.items]);
   const matchedCount = useMemo(() => doc.items.filter((i) => i.variance === 0).length, [doc.items]);
+  const outOfToleranceCount = useMemo(
+    () => doc.items.filter((i) => Math.abs(varianceRatio(i.systemQty, i.actualQty)) > SHOP_COUNT_TOLERANCE + 1e-9).length,
+    [doc.items]
+  );
 
   return (
     <div className="w-full h-full bg-background flex flex-col overflow-hidden text-xs">
@@ -622,6 +679,7 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
         <div className="space-y-1 sm:col-span-1 md:col-span-2">
           <Label className="text-[11px] text-muted-foreground">Sanayotgan ombor *</Label>
           <WarehouseSelect
+            includeShop
             value={doc.warehouse}
             disabled={isLocked}
             onValueChange={(val) => handleFieldChange("warehouse", val.warehouseName)}
@@ -695,6 +753,9 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
           <span className="text-muted-foreground">Mos: <b className="text-foreground">{matchedCount}</b></span>
           <span className="text-emerald-600 dark:text-emerald-400">Ortiqcha: <b>+{surplusCount}</b></span>
           <span className="text-rose-600 dark:text-rose-400">Kamomad: <b>-{shortageCount}</b></span>
+          <span className={outOfToleranceCount > 0 ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"} title={`Farq ±${SHOP_COUNT_TOLERANCE * 100}% dan ortiq`}>
+            Me&apos;yordan tashqari: <b>{outOfToleranceCount}</b>
+          </span>
           <Separator orientation="vertical" className="h-3.5" />
           <span className="text-muted-foreground">Balans farqi: <b className={totalVarianceCost >= 0 ? "text-emerald-600 font-bold" : "text-rose-600 font-bold"}>${totalVarianceCost.toFixed(2)} USD</b></span>
         </div>

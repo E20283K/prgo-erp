@@ -35,6 +35,7 @@ export interface MaterialFlowState {
   reservedAt?: string;
   closedAt?: string;
   closedBy?: string;
+  substitutions?: MaterialSubstitution[];
 }
 
 export interface MaterialFlowLine {
@@ -79,6 +80,8 @@ export interface MaterialFlowView {
   clientSupplied: string[];
   /** Oqimga kirmagan BOM qatorlari (panelda sababi bilan ko'rsatiladi) */
   outside: MaterialFlowOutsideLine[];
+  /** Yakunlashda yozilgan almashtirishlar */
+  substitutions: MaterialSubstitution[];
 }
 
 export interface MaterialFlowOutsideLine {
@@ -122,6 +125,7 @@ function readFlow(wo: { dimensions: unknown }): MaterialFlowState {
     reservedAt: raw.reservedAt || undefined,
     closedAt: raw.closedAt || undefined,
     closedBy: raw.closedBy || undefined,
+    substitutions: Array.isArray(raw.substitutions) ? raw.substitutions : [],
   };
 }
 
@@ -383,6 +387,7 @@ function buildView(
     unmatched: plan.unmatched,
     clientSupplied: plan.clientSupplied,
     outside: plan.outside,
+    substitutions: flow.substitutions || [],
   };
 }
 
@@ -721,8 +726,22 @@ export async function issueWorkOrderMaterials(docNoOrId: string, companyCode = "
 interface CloseInput {
   /** Har SKU bo'yicha haqiqiy sarf (chiqindi bilan). Berilmagan SKU — sexda turgani to'liq sarflangan. */
   lines?: Array<{ sku: string; actualQty: number }>;
+  /** Rejadagi material o'rniga boshqasi ishlatildi: `toSku` sarfi `qty` ga oshadi, sababi yoziladi */
+  substitutions?: Array<{ fromSku: string; toSku: string; qty: number; reason?: string }>;
   operator?: string;
   pressMachine?: string;
+}
+
+export interface MaterialSubstitution {
+  fromSku: string;
+  fromName: string;
+  toSku: string;
+  toName: string;
+  qty: number;
+  unit: string;
+  reason: string;
+  at: string;
+  by?: string;
 }
 
 /**
@@ -749,6 +768,32 @@ export async function closeWorkOrderMaterials(
       const q = Number(l.actualQty);
       if (!Number.isFinite(q) || q < 0) throw new Error(`${l.sku}: haqiqiy sarf noto'g'ri.`);
       actualBySku.set(String(l.sku), round3(q));
+    }
+
+    const substitutions: MaterialSubstitution[] = [];
+    for (const sub of input.substitutions || []) {
+      const fromSku = String(sub.fromSku || "");
+      const toSku = String(sub.toSku || "");
+      const q = round3(Number(sub.qty) || 0);
+      if (!toSku || !(q > EPS)) continue;
+      if (toSku === fromSku) throw new Error("Almashtirishda boshqa material tanlang.");
+      const toRow = stock.find((x) => x.sku === toSku);
+      if (!toRow) throw new Error(`${toSku}: almashtiriladigan material katalogda topilmadi.`);
+      const fromName = plan.lines.find((l) => l.sku === fromSku)?.name || stock.find((x) => x.sku === fromSku)?.name || fromSku;
+      const reason = String(sub.reason || "").trim();
+      if (!reason) throw new Error(`${toRow.name}: almashtirish sababini yozing.`);
+      actualBySku.set(toSku, round3((actualBySku.get(toSku) || 0) + q));
+      substitutions.push({
+        fromSku,
+        fromName,
+        toSku,
+        toName: toRow.name,
+        qty: q,
+        unit: toRow.unit || "sheets",
+        reason,
+        at: new Date().toISOString(),
+        by: actor?.name || input.operator || undefined,
+      });
     }
 
     const skus = new Set<string>([...plan.lines.map((l) => l.sku), ...issuedState.issued.keys(), ...actualBySku.keys()]);
@@ -861,14 +906,51 @@ export async function closeWorkOrderMaterials(
       });
     }
 
+    // Almashtirilgan material BOM da bo'lmasa — yangi qator (narx almashtirilgan qatordan, ombor narxlari nisbatida)
+    for (const sub of substitutions) {
+      if (rowsBySku.has(sub.toSku)) continue;
+      const fromIdx = rowsBySku.get(sub.fromSku)?.[0];
+      const fromRow = fromIdx !== undefined ? nextMaterials[fromIdx] : null;
+      const priceOf = (sku: string) => Number(stock.find((x) => x.sku === sku && Number(x.unitPriceUsd) > 0)?.unitPriceUsd) || 0;
+      const ratio = priceOf(sub.fromSku) > 0 && priceOf(sub.toSku) > 0 ? priceOf(sub.toSku) / priceOf(sub.fromSku) : 1;
+      const unitPrice = round3((Number(fromRow?.unitPrice) || 0) * ratio);
+      const toRow = stock.find((x) => x.sku === sub.toSku);
+      const total = consumed.get(sub.toSku) || sub.qty;
+      nextMaterials.push({
+        id: `sub-${sub.toSku}-${Date.now()}`,
+        sku: sub.toSku,
+        name: sub.toName,
+        spec: "",
+        category: toRow?.category || fromRow?.category,
+        sheetFormat: toRow?.sheetFormat || undefined,
+        grammage: toRow?.grammage || undefined,
+        planQty: 0,
+        actualQty: total,
+        qty: total,
+        wasteQty: 0,
+        unit: sub.unit,
+        unitPrice,
+        totalPrice: round3(unitPrice * total),
+        ...(fromRow?.originalCurrency ? { originalCurrency: fromRow.originalCurrency } : {}),
+        supplier: fromRow?.supplier || "",
+        availability: "In Stock",
+        warehouseLocation: SHOP_LOCATION,
+        substitutedFor: sub.fromSku,
+        notes: `Almashtirish: ${sub.fromName} o'rniga — ${sub.reason}`,
+      });
+      rowsBySku.set(sub.toSku, [nextMaterials.length - 1]);
+    }
+
     const firstIssue = issuedState.docs.find((d) => d.type === "ProductionIssue" && !d.pending)?.number || numbers.find((n) => n.startsWith("ISS-"));
     dims.materials = nextMaterials;
     dims.materialsConsumed = true;
     dims.materialsConsumedAt = new Date().toISOString();
     if (firstIssue) dims.materialIssueDocNo = firstIssue;
+    const prevSubs = Array.isArray((dims.materialFlow as any)?.substitutions) ? (dims.materialFlow as any).substitutions : [];
     dims.materialFlow = {
       ...((dims.materialFlow as any) || {}),
       reservations: [],
+      ...(substitutions.length > 0 ? { substitutions: [...prevSubs, ...substitutions] } : {}),
       closedAt: new Date().toISOString(),
       closedBy: actor?.name || input.operator || undefined,
     };

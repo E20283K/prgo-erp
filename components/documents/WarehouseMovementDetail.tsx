@@ -57,6 +57,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { gsmOf, sheetWeightG, sheetsFromKg } from "@/lib/paperWeight";
 
 const DataEditor = dynamic(
   () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
@@ -162,6 +163,7 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
   const [stockSearch, setStockSearch] = useState("");
   const [selectedStockSku, setSelectedStockSku] = useState<string>("");
   const [pickerQuantity, setPickerQuantity] = useState<number>(100);
+  const [pickerKg, setPickerKg] = useState<string>("");
 
   // Line item editing dialog state
   const [editingLineIndex, setEditingLineIndex] = useState<number | null>(null);
@@ -223,6 +225,7 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
     setIsStockPickerOpen(false);
     setSelectedStockSku("");
     setPickerQuantity(0);
+    setPickerKg("");
   };
 
   // Add empty manual line
@@ -800,17 +803,48 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
               )}
             </div>
 
-            {/* Quantity Input */}
-            <div className="space-y-1">
-              <Label className="text-xs">Ko'chiriladigan miqdor</Label>
-              <Input
-                type="number"
-                min="1"
-                value={pickerQuantity}
-                onChange={(e) => setPickerQuantity(Number(e.target.value) || 1)}
-                className="h-8 text-xs font-mono"
-              />
-            </div>
+            {/* Quantity Input: paddon yorlig'idagi son yoki tarozidagi kg */}
+            {(() => {
+              const picked = warehouseStock.find((s) => s.sku === selectedStockSku);
+              const gsm = gsmOf(picked?.grammage, picked?.name);
+              const sheetG = picked && (picked.unit || "sheets") === "sheets" ? sheetWeightG(gsm, picked.sheetFormat) : 0;
+              return (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Miqdor</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      value={pickerQuantity}
+                      onChange={(e) => {
+                        setPickerQuantity(Number(e.target.value) || 1);
+                        setPickerKg("");
+                      }}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs" title={sheetG > 0 ? `${gsm} g/m² · ${picked?.sheetFormat} · 1 varaq ${sheetG.toFixed(1)} g` : "Gramaj yoki format noma'lum"}>
+                      Tarozi, kg
+                    </Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="any"
+                      disabled={!(sheetG > 0)}
+                      value={pickerKg}
+                      onChange={(e) => {
+                        setPickerKg(e.target.value);
+                        const n = sheetsFromKg(Number(e.target.value) || 0, gsm, picked?.sheetFormat);
+                        if (n) setPickerQuantity(n);
+                      }}
+                      placeholder={sheetG > 0 ? `1 varaq ${sheetG.toFixed(1)} g` : "—"}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <DialogFooter className="p-3 bg-muted/20 border-t border-border flex justify-end gap-2">

@@ -70,6 +70,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           companyCode,
           {
             lines: Array.isArray(body.lines) ? body.lines : undefined,
+            substitutions: Array.isArray(body.substitutions) ? body.substitutions : undefined,
             operator: actorName,
             pressMachine: body.pressMachine,
           },

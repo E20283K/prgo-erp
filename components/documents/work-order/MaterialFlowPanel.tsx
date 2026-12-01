@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -10,8 +11,11 @@ import {
   Lock,
   Undo2,
   Unlock,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useShallow } from "zustand/react/shallow";
 import {
   Dialog,
   DialogContent,
@@ -57,6 +61,12 @@ const STATUS_CLASS: Record<MaterialFlowView["status"], string> = {
 
 type DialogMode = "close" | null;
 
+interface SubDraft {
+  toSku: string;
+  qty: string;
+  reason: string;
+}
+
 /** Ro'yxat va Overview belgisi qayta yuklashsiz yangilansin */
 function syncQueueStatus(workOrderNo: string, flow: MaterialFlowView | null) {
   if (!flow) return;
@@ -87,6 +97,16 @@ export function MaterialFlowPanel({
   const [expanded, setExpanded] = useState(false);
   const [mode, setMode] = useState<DialogMode>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [subs, setSubs] = useState<Record<string, SubDraft>>({});
+  const { warehouseStock, loadWarehouseStock } = useWorkspaceStore(
+    useShallow((s) => ({ warehouseStock: s.warehouseStock, loadWarehouseStock: s.loadWarehouseStock }))
+  );
+  /** Almashtirish uchun katalog: SKU bo'yicha bitta yozuv */
+  const catalog = useMemo(() => {
+    const m = new Map<string, { sku: string; name: string; category?: string; unit: string }>();
+    for (const r of warehouseStock) if (r.sku && !m.has(r.sku)) m.set(r.sku, { sku: r.sku, name: r.name, category: r.category, unit: r.unit });
+    return [...m.values()];
+  }, [warehouseStock]);
 
   const url = `/api/v1/production/work-orders/${encodeURIComponent(workOrderNo)}/materials`;
 
@@ -158,12 +178,34 @@ export function MaterialFlowPanel({
       next[l.sku] = String(q);
     }
     setDraft(next);
+    setSubs({});
+    if (warehouseStock.length === 0) void loadWarehouseStock();
     setMode("close");
+  };
+
+  const toggleSub = (l: MaterialFlowLine) => {
+    const cur = subs[l.sku];
+    if (cur) {
+      setDraft((d) => ({ ...d, [l.sku]: cur.qty || d[l.sku] }));
+      setSubs((prev) => {
+        const next = { ...prev };
+        delete next[l.sku];
+        return next;
+      });
+    } else {
+      setSubs((prev) => ({ ...prev, [l.sku]: { toSku: "", qty: draft[l.sku] || String(l.plan), reason: "" } }));
+      setDraft((d) => ({ ...d, [l.sku]: "0" }));
+    }
   };
 
   const confirmClose = async () => {
     const payload = lines.map((l) => ({ sku: l.sku, actualQty: Number(draft[l.sku]) || 0 }));
-    const json = await post("close", { lines: payload });
+    const subList = Object.entries(subs).map(([fromSku, v]) => ({ fromSku, toSku: v.toSku, qty: Number(v.qty) || 0, reason: v.reason }));
+    if (subList.some((x) => !x.toSku || !(x.qty > 0) || !x.reason.trim())) {
+      toast.add({ title: "Almashtirish to'liq emas", description: "Material, miqdor va sababni kiriting", type: "warning" });
+      return;
+    }
+    const json = await post("close", { lines: payload, substitutions: subList });
     if (!json) return;
     setMode(null);
     onClosed?.(json.materials || [], json.materialIssueDocNo);
@@ -267,6 +309,18 @@ export function MaterialFlowPanel({
       {expanded && flow && (
         <div className="border-t border-border max-h-56 overflow-auto">
           <FlowTable lines={lines} outside={flow.outside} />
+          {(flow.substitutions || []).map((s, i) => (
+            <div key={`sub-${i}`} className="flex items-center gap-1.5 h-[26px] px-2 border-t border-border/60 text-xs">
+              <ArrowLeftRight className="size-3 text-muted-foreground shrink-0" />
+              <span className="truncate">
+                {s.fromName} → {s.toName}
+              </span>
+              <span className="tabular-nums shrink-0">
+                {fmt(s.qty)} {s.unit}
+              </span>
+              <span className="text-muted-foreground truncate">{s.reason}</span>
+            </div>
+          ))}
         </div>
       )}
 
@@ -286,14 +340,19 @@ export function MaterialFlowPanel({
                   <th className="text-right px-2 font-medium">Sexda</th>
                   <th className="text-right px-2 font-medium w-28">Haqiqiy sarf</th>
                   <th className="text-right px-2 font-medium">Farq</th>
+                  <th className="w-7" />
                 </tr>
               </thead>
               <tbody>
                 {lines.map((l) => {
                   const v = Number(draft[l.sku]) || 0;
                   const diff = v - l.net;
+                  const sub = subs[l.sku];
+                  const options = catalog.filter((c) => c.sku !== l.sku && (!l.category || !c.category || c.category === l.category));
+                  const subUnit = catalog.find((c) => c.sku === sub?.toSku)?.unit || "";
                   return (
-                    <tr key={l.sku} className="h-7 border-b border-border/60">
+                    <React.Fragment key={l.sku}>
+                    <tr className="h-7 border-b border-border/60">
                       <td className="px-2 truncate max-w-[220px]" title={`${l.sku} — ${l.name}`}>
                         {l.name}
                       </td>
@@ -326,7 +385,64 @@ export function MaterialFlowPanel({
                             `+${fmt(diff)}`
                           )}
                         </td>
+                      <td className="px-0.5 text-right">
+                        <Button
+                          type="button"
+                          variant={sub ? "secondary" : "ghost"}
+                          size="icon"
+                          className="size-6"
+                          title="Almashtirish"
+                          onClick={() => toggleSub(l)}
+                        >
+                          {sub ? <X className="size-3.5" /> : <ArrowLeftRight className="size-3.5" />}
+                        </Button>
+                      </td>
                     </tr>
+                    {sub && (
+                      <tr className="h-8 border-b border-border/60 bg-muted/30">
+                        <td className="px-2" colSpan={2}>
+                          <Select
+                            value={sub.toSku}
+                            onValueChange={(val) => setSubs((p) => ({ ...p, [l.sku]: { ...sub, toSku: String(val || "") } }))}
+                          >
+                            <SelectTrigger className="h-7 w-full text-xs bg-background">
+                              <SelectValue>
+                                {catalog.find((c) => c.sku === sub.toSku)?.name || "Material"}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {options.map((c) => (
+                                <SelectItem key={c.sku} value={c.sku} className="text-xs">
+                                  {c.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </td>
+                        <td className="px-1" colSpan={2}>
+                          <input
+                            value={sub.reason}
+                            onChange={(e) => setSubs((p) => ({ ...p, [l.sku]: { ...sub, reason: e.target.value } }))}
+                            placeholder="Sabab"
+                            className="h-7 w-full rounded border border-border bg-background px-2 text-xs outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="px-1">
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={sub.qty}
+                            onChange={(e) => setSubs((p) => ({ ...p, [l.sku]: { ...sub, qty: e.target.value } }))}
+                            className="h-7 w-full rounded border border-border bg-background px-2 text-right text-xs tabular-nums outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="px-2 text-muted-foreground text-[11px]" colSpan={2}>
+                          {subUnit}
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
