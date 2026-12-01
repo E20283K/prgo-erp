@@ -33,6 +33,21 @@ export function sheetWeightG(gsm: number, format?: string | null): number {
   return (gsm * f[0] * f[1]) / 1e6;
 }
 
+/** Bir katta varaqdan nechta kichik varaq chiqadi (ikkala yo'nalishda, ko'pi olinadi); o'qib bo'lmasa 0. */
+export function piecesPerSheet(parentFormat?: string | null, childFormat?: string | null): number {
+  const p = parseFormatMm(parentFormat);
+  const c = parseFormatMm(childFormat);
+  if (!p || !c) return 0;
+  const fit = (W: number, H: number, w: number, h: number) => Math.floor(W / w + 1e-9) * Math.floor(H / h + 1e-9);
+  return Math.max(fit(p[0], p[1], c[0], c[1]), fit(p[0], p[1], c[1], c[0]));
+}
+
+/** "700×1000" → "700x1000" (SKU va taqqoslash uchun); o'qib bo'lmasa "". */
+export function normalizeFormat(format?: string | null): string {
+  const f = parseFormatMm(format);
+  return f ? `${Math.round(f[0])}x${Math.round(f[1])}` : "";
+}
+
 /** Tarozidagi kg → varaq soni (butun); hisoblab bo'lmasa null. */
 export function sheetsFromKg(kg: number, gsm: number, format?: string | null): number | null {
   const g = sheetWeightG(gsm, format);

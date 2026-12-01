@@ -433,6 +433,9 @@ export interface WarehouseStockRecord {
   batchNo?: string;
   expiryDate?: string;
   supplier?: string;
+  /** Mijoz materiali: karta egasi (clients.id); faqat shu mijoz buyurtmalariga beriladi */
+  ownerClientId?: string | null;
+  ownerClientName?: string | null;
   grainDirection?: "Long Grain" | "Short Grain";
   imageUrl?: string;
   paperSpec?: PaperSpec;
@@ -494,7 +497,7 @@ export interface WarehouseMovementRecord {
   status: "Completed" | "In Transit" | "Pending";
   operator: string;
   isOffcut?: boolean;
-  movementType?: "Transfer" | "CuttingReturn" | "WriteOff" | "ProductionIssue" | "ProductionReturn";
+  movementType?: "Transfer" | "CuttingReturn" | "WriteOff" | "ProductionIssue" | "ProductionReturn" | "Cutting";
   pressMachine?: string;
   items?: MovementLineItem[];
   parentMaterialSku?: string;

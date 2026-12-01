@@ -71,7 +71,7 @@ export interface WarehouseMovementDoc {
   fromWarehouseId?: string;
   to: string;
   toWarehouseId?: string;
-  movementType: "Transfer" | "ProductionIssue" | "WriteOff" | "CuttingReturn";
+  movementType: "Transfer" | "ProductionIssue" | "WriteOff" | "CuttingReturn" | "Cutting";
   operator: string;
   reason: string;
   status: "Completed" | "Pending" | "In Transit";
@@ -83,6 +83,7 @@ export const MOVEMENT_TYPE_LABELS: Record<string, string> = {
   ProductionIssue: "Sexga sarf (Ishlab chiqarish)",
   WriteOff: "Spisaniye (Brak/Yaroqsiz)",
   CuttingReturn: "Qirqim qoldig'i (Otxod)",
+  Cutting: "Rezka",
 };
 
 export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {

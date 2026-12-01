@@ -479,6 +479,7 @@ export function MaterialFlowPanel({
 const OUTSIDE_LABEL: Record<MaterialFlowOutsideLine["reason"], string> = {
   no_catalog: "Katalogda yo'q",
   client: "Mijoz materiali",
+  foreign_client: "Boshqa mijozniki",
 };
 
 function FlowTable({ lines, outside = [] }: { lines: MaterialFlowLine[]; outside?: MaterialFlowOutsideLine[] }) {

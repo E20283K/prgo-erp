@@ -417,6 +417,9 @@ export const warehouseStockBalances = pgTable(
     locationShelf: varchar("location_shelf", { length: 128 }),
     imageUrl: text("image_url"),
     lastReceived: timestamp("last_received", { withTimezone: true }),
+    // Mijoz materiali (davalnyy): kartaning egasi; qoldiq faqat shu mijoz buyurtmalariga beriladi, tannarxi 0
+    ownerClientId: uuid("owner_client_id").references(() => clients.id, { onDelete: "set null" }),
+    ownerClientName: varchar("owner_client_name", { length: 255 }),
     status: stockStatusEnum("status").default("In Stock").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

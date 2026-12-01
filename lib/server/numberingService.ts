@@ -223,7 +223,7 @@ export async function getNextMaterialSku(
  * - MOV-26-XXXX (Ichki omborlararo ko'chirish)
  */
 export async function getNextMovementNumber(
-  prefix: "ISS" | "RET" | "WOF" | "MOV" = "MOV",
+  prefix: "ISS" | "RET" | "WOF" | "MOV" | "REZ" = "MOV",
   companyCode: string = "PRINTGOO",
   exec: DbExec = db
 ): Promise<string> {

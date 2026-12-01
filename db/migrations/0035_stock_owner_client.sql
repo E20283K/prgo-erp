@@ -1,0 +1,3 @@
+ALTER TABLE "warehouse_stock_balances" ADD COLUMN "owner_client_id" uuid;--> statement-breakpoint
+ALTER TABLE "warehouse_stock_balances" ADD COLUMN "owner_client_name" varchar(255);--> statement-breakpoint
+ALTER TABLE "warehouse_stock_balances" ADD CONSTRAINT "warehouse_stock_balances_owner_client_id_clients_id_fk" FOREIGN KEY ("owner_client_id") REFERENCES "public"."clients"("id") ON DELETE set null ON UPDATE no action;

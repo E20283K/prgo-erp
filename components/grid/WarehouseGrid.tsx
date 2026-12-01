@@ -28,6 +28,7 @@ import {
   Save,
   X,
   Scissors,
+  Crop,
   Camera,
   ArrowDownToLine,
   Truck,
@@ -39,6 +40,7 @@ import {
 import { useWorkspaceStore, generateNextMaterialSku } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
 import { ReturnOffcutDialog } from "./ReturnOffcutDialog";
+import { CutSheetsDialog } from "./CutSheetsDialog";
 import { PendingFgReceiptsDialog } from "@/components/documents/warehouse/dialogs/PendingFgReceiptsDialog";
 import { DispatchManifestDialog } from "@/components/documents/warehouse/dialogs/DispatchManifestDialog";
 import { FgOpeningBalanceDialog } from "@/components/documents/warehouse/dialogs/FgOpeningBalanceDialog";
@@ -182,6 +184,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
   const [selectedRecord, setSelectedRecord] = useState<any | null>(null);
   const [isConfirmAlertOpen, setIsConfirmAlertOpen] = useState(false);
   const [isOffcutDialogOpen, setIsOffcutDialogOpen] = useState(false);
+  const [isCutDialogOpen, setIsCutDialogOpen] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
   const [sheetMode, setSheetMode] = useState<'view' | 'create'>('view');
   const [formData, setFormData] = useState<Record<string, string>>({});
@@ -729,6 +732,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
         { id: 'category', title: 'Category', width: 155, icon: GridColumnIcon.HeaderLookup },
         { id: 'sheetFormat', title: 'Format / Dimensions', width: 130, icon: GridColumnIcon.HeaderString },
         { id: 'location', title: 'Location', width: 220, icon: GridColumnIcon.HeaderString },
+        { id: 'ownerClientName', title: 'Egasi', width: 160, icon: GridColumnIcon.HeaderString },
         { id: 'stockLevel', title: 'Total Stock', width: 110, icon: GridColumnIcon.HeaderNumber },
         { id: 'reserved', title: 'Reserved (WO)', width: 115, icon: GridColumnIcon.HeaderNumber },
         { id: 'available', title: 'Available', width: 110, icon: GridColumnIcon.HeaderNumber },
@@ -900,6 +904,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
         warehouseMovements.filter(
           (m) =>
             m.movementType === 'Transfer' ||
+            m.movementType === 'Cutting' ||
             (!m.movementType && !m.id?.startsWith('ISS-') && !m.id?.startsWith('RET-') && !m.id?.startsWith('WOF-'))
         )
       );
@@ -1183,6 +1188,10 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
         label = "Sexga sarf";
         dark = "#38bdf8";
         light = "#0369a1";
+      } else if (mType === "Cutting") {
+        label = "Rezka";
+        dark = "#2dd4bf";
+        light = "#0f766e";
       } else if (mType === "WriteOff") {
         label = "Spisaniye (Brak)";
         dark = "#f87171";
@@ -1197,6 +1206,18 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
           textDark: isDark ? dark : light,
           baseFontStyle: "600 12px sans-serif",
         },
+      };
+    }
+
+    // Mijoz materiali: egasi ko'rinadi, egasiz karta — bo'sh
+    if (column.id === "ownerClientName") {
+      const owner = String(rowData.ownerClientName || "");
+      return {
+        kind: GridCellKind.Text,
+        data: owner,
+        displayData: owner,
+        allowOverlay: false,
+        themeOverride: owner ? { textDark: isDark ? "#c4b5fd" : "#6d28d9" } : undefined,
       };
     }
 
@@ -1650,6 +1671,18 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
                 >
                   <Truck className="w-3.5 h-3.5" />
                   <span>Zaxiradan chiqim qilish</span>
+                </Button>
+              )}
+
+              {(type === 'movements' || type === 'stock-balance') && (
+                <Button
+                  onClick={() => setIsCutDialogOpen(true)}
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2.5 text-xs font-medium gap-1.5 rounded shadow-none"
+                >
+                  <Crop className="w-3.5 h-3.5" />
+                  <span>Rezka</span>
                 </Button>
               )}
 
@@ -2292,6 +2325,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
       </Sheet>
 
       <ReturnOffcutDialog open={isOffcutDialogOpen} onOpenChange={setIsOffcutDialogOpen} />
+      <CutSheetsDialog open={isCutDialogOpen} onOpenChange={setIsCutDialogOpen} />
       <MaterialImageModal
         data={previewMaterial}
         isOpen={!!previewMaterial}

@@ -246,6 +246,13 @@
       "when": 1795781704908,
       "tag": "0034_supplier_order_tooling_item",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796085355694,
+      "tag": "0035_stock_owner_client",
+      "breakpoints": true
     }
   ]
 }

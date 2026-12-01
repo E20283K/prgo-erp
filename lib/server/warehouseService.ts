@@ -25,6 +25,7 @@ import { eq, desc, and, or, sql, inArray, isNull } from "drizzle-orm";
 import { getNextReceiptNumber, getNextShipmentNumber, getNextMaterialSku, getNextMovementNumber, getNextInventoryCountNumber, getNextManifestNumber, lockNumbering } from "./numberingService";
 import { emitNotification } from "./notificationService";
 import { SHOP_COUNT_TOLERANCE, isShopLocation, varianceRatio } from "@/lib/shopFloor";
+import { normalizeFormat, piecesPerSheet } from "@/lib/paperWeight";
 import { upsertDeliveryAct, cancelDeliveryAct, getCompanyVatRate } from "./financeService";
 import { applySalePostedEffects, reverseSalePostedEffects } from "./tradingService";
 import { getCompanyIdByCode as resolveCompanyId, resolveClient, unknownClientMessage } from "./crmService";
@@ -270,7 +271,16 @@ export async function upsertStockBalance(payload: any, companyCode: string = "PR
     // Holat har doim qoldiq va chegaradan hisoblanadi — klient yuborgan eski holat qabul qilinmaydi
     status: computedStatus,
     updatedAt: new Date(),
+    // Egasi faqat yuborilganda o'zgaradi (eski formalar maydonni bilmaydi)
+    ...("ownerClientId" in payload
+      ? { ownerClientId: payload.ownerClientId || null, ownerClientName: payload.ownerClientId ? payload.ownerClientName || null : null }
+      : {}),
   };
+  // Mijoz materiali tannarxsiz
+  if (values.ownerClientId) {
+    values.unitPriceUsd = "0";
+    values.unitPriceUzs = null;
+  }
 
   const [record] = await db
     .insert(warehouseStockBalances)
@@ -284,6 +294,19 @@ export async function upsertStockBalance(payload: any, companyCode: string = "PR
       set: values,
     })
     .returning();
+
+  // Egasi SKU ga tegishli: boshqa lokatsiyalardagi (Sex) qatorlar ham shu egaga o'tadi
+  if (record && "ownerClientId" in payload) {
+    await db
+      .update(warehouseStockBalances)
+      .set({
+        ownerClientId: record.ownerClientId,
+        ownerClientName: record.ownerClientName,
+        ...(record.ownerClientId ? { unitPriceUsd: "0", unitPriceUzs: null } : {}),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(warehouseStockBalances.companyId, companyId), eq(warehouseStockBalances.sku, record.sku)));
+  }
 
   // Agar WMS saqlash katagi (locationShelf) ko'rsatilgan bo'lsa, wms_bin_items bilan sinxronlash
   // Agar WMS saqlash katagi bo'shatilgan bo'lsa, eski birikmani o'chirish
@@ -1476,6 +1499,37 @@ async function consumeWorkOrderReservation(
   await tx.update(workOrders).set({ dimensions: dims, updatedAt: new Date() }).where(eq(workOrders.id, wo.id));
 }
 
+/** Mijozga tegishli kartadagi materialni boshqa mijoz buyurtmasiga (yoki buyurtmasiz) berishni taqiqlaydi. */
+async function assertOwnedStockForWorkOrder(tx: DbExec, companyId: string, workOrderNo: string | null, skus: string[]) {
+  if (skus.length === 0) return;
+  const owned = await tx
+    .select({ sku: warehouseStockBalances.sku, name: warehouseStockBalances.name, owner: warehouseStockBalances.ownerClientId, ownerName: warehouseStockBalances.ownerClientName })
+    .from(warehouseStockBalances)
+    .where(
+      and(
+        eq(warehouseStockBalances.companyId, companyId),
+        inArray(warehouseStockBalances.sku, skus),
+        sql`${warehouseStockBalances.ownerClientId} is not null`
+      )
+    );
+  if (owned.length === 0) return;
+  let clientId: string | null = null;
+  if (workOrderNo) {
+    const [wo] = await tx
+      .select({ clientId: workOrders.clientId })
+      .from(workOrders)
+      .where(and(eq(workOrders.companyId, companyId), or(eq(workOrders.docNo, workOrderNo), sql`${workOrders.id}::text = ${workOrderNo}`)))
+      .limit(1);
+    clientId = wo?.clientId ?? null;
+  }
+  const foreign = owned.find((o) => o.owner !== clientId);
+  if (foreign) {
+    throw new Error(
+      `${foreign.name}: "${foreign.ownerName || "mijoz"}" materiali — faqat shu mijoz buyurtmasiga beriladi.`
+    );
+  }
+}
+
 /** Rezervni to'g'ridan-to'g'ri o'zgartirish: 0 dan past va qoldiqdan yuqori bo'lmaydi. */
 async function bumpReserved(tx: DbExec, companyId: string, locationName: string, sku: string, delta: number) {
   const [row] = await tx
@@ -1604,8 +1658,9 @@ export async function upsertWarehouseMovement(
   const isDraft = isDraftDocNumber(rawCandidate);
 
   const movementType = payload.movementType || "Transfer";
-  let prefix: "ISS" | "RET" | "WOF" | "MOV" = "MOV";
-  if (movementType === "ProductionIssue") prefix = "ISS";
+  let prefix: "ISS" | "RET" | "WOF" | "MOV" | "REZ" = "MOV";
+  if (movementType === "Cutting") prefix = "REZ";
+  else if (movementType === "ProductionIssue") prefix = "ISS";
   else if (movementType === "ProductionReturn" || movementType === "CuttingReturn") prefix = "RET";
   else if (movementType === "WriteOff") prefix = "WOF";
 
@@ -1660,6 +1715,9 @@ export async function upsertWarehouseMovement(
   if (status === "Completed") {
     if (isOutgoing && !values.fromLocationName) throw new Error("Chiqim qilinadigan ombor tanlanmagan.");
     if (isIncoming && !values.toLocationName) throw new Error("Qabul qiluvchi ombor tanlanmagan.");
+  }
+  if (movementType === "Cutting" && status === "Completed" && !values.fromLocationName) {
+    throw new Error("Rezka qilinadigan joy (ombor yoki Sex) tanlanmagan.");
   }
   if (movementType === "Transfer" && status === "Completed" && values.fromLocationName === values.toLocationName) {
     throw new Error("Ko'chirishda jo'natuvchi va qabul qiluvchi ombor bir xil bo'lishi mumkin emas.");
@@ -1749,6 +1807,11 @@ export async function upsertWarehouseMovement(
       );
     }
 
+    // Mijoz materiali faqat o'sha mijoz buyurtmasiga beriladi
+    if (movementType === "ProductionIssue") {
+      await assertOwnedStockForWorkOrder(tx, companyId, values.workOrderId, lines.map((l) => l.sku));
+    }
+
     // Buyurtma uchun sexga berish: avval o'sha buyurtmaning bandini yechamiz (ombor modulidan berilganda ham)
     if (movementType === "ProductionIssue" && values.workOrderId && !opts.reservationHandled) {
       await consumeWorkOrderReservation(tx, companyId, values.workOrderId, values.fromLocationName, sumBySku(lines, (l) => l.qty));
@@ -1770,6 +1833,102 @@ export async function upsertWarehouseMovement(
     // Chiqim tomonida bo'sh qoldiq (stock - reserved) yetarliligini oldindan tekshirish
     if (isOutgoing) {
       await assertStockAvailable(tx, companyId, values.fromLocationName, sumBySku(lines, (l) => l.qty));
+    }
+
+    // Rezka: katta varaq (asl SKU) yechiladi, kichik formatdagi varaq (yangi yoki tanlangan SKU) kiradi.
+    // Asl tannarx to'liq kichik varaqlarga taqsimlanadi: narx = asl narx / bir varaqdan chiqadigan soni.
+    if (movementType === "Cutting") {
+      await assertStockAvailable(tx, companyId, values.fromLocationName, sumBySku(lines, (l) => l.qty));
+      const outItems: any[] = [];
+      for (const line of lines) {
+        const src = itemsList[line.sourceIndex] || {};
+        const [parent] = await tx
+          .select()
+          .from(warehouseStockBalances)
+          .where(
+            and(
+              eq(warehouseStockBalances.companyId, companyId),
+              eq(warehouseStockBalances.locationName, values.fromLocationName),
+              eq(warehouseStockBalances.sku, line.sku)
+            )
+          )
+          .limit(1);
+        if (!parent) throw new Error(`"${values.fromLocationName}" da ${line.sku} qoldig'i yo'q.`);
+        const toFormat = normalizeFormat(src.targetFormat || src.sheetFormat);
+        if (!toFormat) throw new Error(`${parent.name}: kesiladigan format kiritilmagan (masalan 500×700).`);
+        const fits = piecesPerSheet(parent.sheetFormat, toFormat);
+        if (!normalizeFormat(parent.sheetFormat)) {
+          throw new Error(`${parent.name}: kartada asl format (masalan 700×1000) kiritilmagan.`);
+        }
+        const pieces = Math.floor(Number(src.piecesPerSheet) || fits);
+        if (fits === 0 || !(pieces >= 1)) {
+          throw new Error(`${parent.name}: ${toFormat} format ${parent.sheetFormat} ga sig'maydi.`);
+        }
+        if (pieces > fits) {
+          throw new Error(`${parent.name}: bir varaqdan ko'pi bilan ${fits} ta ${toFormat} chiqadi.`);
+        }
+        if (!Number.isInteger(line.qty)) throw new Error(`${parent.name}: kesiladigan varaq soni butun bo'lishi kerak.`);
+        const outQty = line.qty * pieces;
+        const parentPrice = Number(parent.unitPriceUsd) || 0;
+        const unitPriceUsd = pieces > 0 ? parentPrice / pieces : 0;
+
+        // Kichik varaq kartasi: tanlangan SKU, bo'lmasa "<asl SKU>-<format>"
+        const targetSku = String(src.targetSku || "").trim() || `${parent.sku}-${toFormat}`;
+        if (targetSku === parent.sku) throw new Error(`${parent.name}: kesilgan varaq boshqa kartaga kirishi kerak.`);
+        const [target] = await tx
+          .select()
+          .from(warehouseStockBalances)
+          .where(and(eq(warehouseStockBalances.companyId, companyId), eq(warehouseStockBalances.sku, targetSku)))
+          .limit(1);
+        if (target && (target.ownerClientId || null) !== (parent.ownerClientId || null)) {
+          throw new Error(`${target.name}: kartaning egasi boshqa — mijoz materiali faqat o'z kartasiga kesiladi.`);
+        }
+        if (target && target.sheetFormat && normalizeFormat(target.sheetFormat) !== toFormat) {
+          throw new Error(`${target.name}: kartaning formati ${target.sheetFormat}, kesilgani ${toFormat}.`);
+        }
+        const fmtLabel = toFormat.replace("x", "×");
+        // Nomdagi asl format kichik format bilan almashtiriladi, nomda format bo'lmasa — oxiriga qo'shiladi
+        const renamed = parent.name.replace(/\d+(?:[.,]\d+)?\s*[x×х*]\s*\d+(?:[.,]\d+)?(\s*mm)?/i, fmtLabel);
+        const targetName = target?.name || (renamed !== parent.name ? renamed : `${parent.name} ${fmtLabel}`);
+
+        await applyStockBalanceDelta({
+          exec: tx,
+          companyId,
+          locationName: values.fromLocationName,
+          sku: parent.sku,
+          name: parent.name,
+          deltaQty: -line.qty,
+          unit: parent.unit,
+        });
+        await applyStockBalanceDelta({
+          exec: tx,
+          companyId,
+          locationName: values.fromLocationName,
+          sku: targetSku,
+          name: targetName,
+          deltaQty: outQty,
+          category: target?.category || parent.category,
+          unit: parent.unit,
+          sheetFormat: fmtLabel,
+          grammage: target?.grammage || parent.grammage || undefined,
+          unitPriceUsd: unitPriceUsd > 0 ? unitPriceUsd : undefined,
+          ownerClientId: target ? target.ownerClientId : parent.ownerClientId,
+          ownerClientName: target ? target.ownerClientName : parent.ownerClientName,
+        });
+        outItems.push(
+          { ...src, role: "input", sku: parent.sku, name: parent.name, sheetFormat: parent.sheetFormat || "", quantity: line.qty, receivedQty: line.qty, unit: parent.unit, unitPriceUsd: Number(parentPrice.toFixed(4)) },
+          { role: "output", sku: targetSku, name: targetName, sheetFormat: fmtLabel, piecesPerSheet: pieces, quantity: outQty, receivedQty: outQty, unit: parent.unit, unitPriceUsd: Number(unitPriceUsd.toFixed(4)) }
+        );
+      }
+      const [cut] = await tx
+        .update(warehouseMovements)
+        .set({
+          toLocationName: values.fromLocationName,
+          reason: JSON.stringify({ ...JSON.parse(values.reason), items: outItems }),
+        })
+        .where(eq(warehouseMovements.id, record.id))
+        .returning();
+      return cut || record;
     }
 
     // Delovoy otxod: asl materialga emas, alohida "-OFF" kartasiga, asl narx × kesim nisbati × baho bilan kiradi
@@ -2530,6 +2689,9 @@ async function applyStockBalanceDelta(params: {
   grammage?: number;
   /** true bo'lsa, registrda qator bo'lmasa hech narsa yaratilmaydi */
   onlyIfExists?: boolean;
+  /** Yangi qator uchun mijoz egasi (berilmasa — shu SKU ning boshqa qatoridan olinadi) */
+  ownerClientId?: string | null;
+  ownerClientName?: string | null;
   /** Tranzaksiya ichida chaqirilganda `tx` */
   exec?: DbExec;
 }) {
@@ -2569,10 +2731,26 @@ async function applyStockBalanceDelta(params: {
   const newAvailable = Math.max(0, newLevel - currentReserved);
   const reorder = existing ? Number(existing.reorder) : 1000;
 
+  // Yangi lokatsiyadagi qator (Sexga ko'chirish, rezka) shu SKU ning boshqa qatoridan tavsif va egani meros oladi
+  const [sibling] = !existing
+    ? await exec
+        .select()
+        .from(warehouseStockBalances)
+        .where(and(eq(warehouseStockBalances.companyId, companyId), eq(warehouseStockBalances.sku, sku)))
+        .limit(1)
+    : [];
+  const base = existing ?? sibling;
+
+  // Mijoz egasi: mavjud qatorda o'zgarmaydi
+  const ownerClientId = existing ? existing.ownerClientId : params.ownerClientId !== undefined ? params.ownerClientId : sibling?.ownerClientId ?? null;
+  const ownerClientName = existing ? existing.ownerClientName : params.ownerClientId !== undefined ? params.ownerClientName ?? null : sibling?.ownerClientName ?? null;
+
   // Kirimda o'rtacha tannarx (o'rtacha tortilgan narx); chiqimda narx o'zgarmaydi
   const currentPrice = Number(existing?.unitPriceUsd) || 0;
   let nextPrice = currentPrice;
-  if (deltaQty > 0 && params.unitPriceUsd !== undefined && params.unitPriceUsd > 0) {
+  if (ownerClientId) {
+    nextPrice = 0;
+  } else if (deltaQty > 0 && params.unitPriceUsd !== undefined && params.unitPriceUsd > 0) {
     nextPrice =
       currentLevel > 0 && currentPrice > 0
         ? (currentLevel * currentPrice + deltaQty * params.unitPriceUsd) / (currentLevel + deltaQty)
@@ -2589,17 +2767,19 @@ async function applyStockBalanceDelta(params: {
     locationName,
     sku,
     name: name || (existing?.name ?? "Material"),
-    category: params.category || existing?.category || "Paper & Board",
-    sheetFormat: params.sheetFormat || existing?.sheetFormat || null,
-    grammage: params.grammage || existing?.grammage || null,
+    category: params.category || base?.category || "Paper & Board",
+    sheetFormat: params.sheetFormat || base?.sheetFormat || null,
+    grammage: params.grammage || base?.grammage || null,
     stockLevel: newLevel.toString(),
     reserved: currentReserved.toString(),
     available: newAvailable.toString(),
-    unit: params.unit || existing?.unit || "sheets",
+    unit: params.unit || base?.unit || "sheets",
     reorder: reorder.toString(),
-    unitPriceUsd: nextPrice.toFixed(2),
+    unitPriceUsd: nextPrice.toFixed(4),
     status: computedStatus,
     lastReceived: deltaQty > 0 ? new Date() : (existing?.lastReceived || new Date()),
+    ownerClientId,
+    ownerClientName,
     updatedAt: new Date(),
   };
 

@@ -136,13 +136,15 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
     loadWarehouses,
     upsertWarehouseStock,
     upsertWarehouseStockAsync,
+    crmCustomers,
+    loadCrmCustomers,
     openTab,
     closeTab,
     setTabUnsaved,
     addNotification,
     theme,
   } = useWorkspaceStore(
-    useShallow((s) => ({ warehouseStock: s.warehouseStock, warehouseMovements: s.warehouseMovements, productionQueue: s.productionQueue, warehousesList: s.warehousesList, loadWarehouses: s.loadWarehouses, upsertWarehouseStock: s.upsertWarehouseStock, upsertWarehouseStockAsync: s.upsertWarehouseStockAsync, openTab: s.openTab, closeTab: s.closeTab, setTabUnsaved: s.setTabUnsaved, addNotification: s.addNotification, theme: s.theme }))
+    useShallow((s) => ({ warehouseStock: s.warehouseStock, warehouseMovements: s.warehouseMovements, productionQueue: s.productionQueue, warehousesList: s.warehousesList, loadWarehouses: s.loadWarehouses, upsertWarehouseStock: s.upsertWarehouseStock, upsertWarehouseStockAsync: s.upsertWarehouseStockAsync, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, openTab: s.openTab, closeTab: s.closeTab, setTabUnsaved: s.setTabUnsaved, addNotification: s.addNotification, theme: s.theme }))
   );
 
   useEffect(() => {
@@ -193,6 +195,8 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
       cutDimensions: d.cutDimensions,
       sourceWorkOrder: d.sourceWorkOrder,
       supplier: d.supplier || "",
+      ownerClientId: d.ownerClientId || null,
+      ownerClientName: d.ownerClientName || null,
       grainDirection: d.grainDirection || undefined,
       paperSpec: d.paperSpec || undefined,
       rollWidthMm: d.rollWidthMm,
@@ -205,6 +209,20 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
   }, [warehouseStock, tab.documentData, tab.id]);
 
   const [doc, setDoc] = useState<WarehouseStockRecord>(stockItem);
+
+  // Karta egasi uchun mijozlar (faqat bazadagi, UUID li yozuvlar)
+  useEffect(() => {
+    void loadCrmCustomers();
+  }, [loadCrmCustomers]);
+  const clientOptions = useMemo(() => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const opts = [{ value: "", label: "Korxona" }];
+    for (const c of crmCustomers) {
+      const id = c.dbId || c.id;
+      if (uuid.test(id)) opts.push({ value: id, label: c.company || c.name });
+    }
+    return opts;
+  }, [crmCustomers]);
   // Default to specs (Texnik Pasport) - the logical primary tab
   const [activeTabKey, setActiveTabKey] = useState<string>("specs");
   const [isOffcutDialogOpen, setIsOffcutDialogOpen] = useState<boolean>(false);
@@ -1789,6 +1807,29 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
                         value={doc.supplier || ""}
                         onValueChange={(val) => handleFieldChange("supplier", val)}
                         placeholder="Yetkazib beruvchini tanlang..."
+                        className="h-7 text-xs"
+                      />
+                    </div>
+
+                    {/* Mijoz materiali */}
+                    <div className="space-y-1">
+                      <HintLabel hint="Mijoz olib kelgan material: faqat shu mijoz buyurtmalariga beriladi, tannarxi 0">Egasi</HintLabel>
+                      <SmartCombobox
+                        value={doc.ownerClientId || ""}
+                        onChange={(val) => {
+                          const id = String(val || "");
+                          const c = clientOptions.find((o) => o.value === id);
+                          setDoc((prev) => ({
+                            ...prev,
+                            ownerClientId: id || null,
+                            ownerClientName: c?.label || null,
+                            ...(id ? { unitPrice: 0, unitPriceUsd: 0, unitPriceUzs: 0 } : {}),
+                          }));
+                          setTabUnsaved(tab.id, true);
+                        }}
+                        options={clientOptions}
+                        placeholder="Korxona"
+                        searchPlaceholder="Mijoz nomi"
                         className="h-7 text-xs"
                       />
                     </div>

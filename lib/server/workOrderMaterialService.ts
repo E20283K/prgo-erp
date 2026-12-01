@@ -89,8 +89,11 @@ export interface MaterialFlowOutsideLine {
   name: string;
   unit: string;
   plan: number;
-  /** no_catalog — ombor katalogidan tanlanmagan (qo'lda yozilgan); client — mijoz materiali */
-  reason: "no_catalog" | "client";
+  /**
+   * no_catalog — ombor katalogidan tanlanmagan (qo'lda yozilgan); client — mijoz materiali omborda yuritilmaydi;
+   * foreign_client — tanlangan karta boshqa mijozning materiali
+   */
+  reason: "no_catalog" | "client" | "foreign_client";
 }
 
 type Actor = { name?: string } | undefined;
@@ -148,8 +151,29 @@ interface PlanLine {
   preferredLocation?: string;
 }
 
+const isClientBomRow = (m: any) =>
+  (m?.acquisitionSource || m?.sourceType) === "client" ||
+  /mijoz/i.test(String(m?.supplier || "")) ||
+  /mijoz/i.test(String(m?.name || ""));
+
+/**
+ * BOM qatoriga ombor kartasi: avval SKU, keyin nom bo'yicha. Nom bo'yicha qidirishda mijoz qatori shu mijoz
+ * kartasini, oddiy qator — egasiz kartani afzal ko'radi.
+ */
+function matchStockRow(m: any, stock: StockRow[], clientId: string | null | undefined) {
+  const key = String(m?.sku || m?.id || "").trim().toLowerCase();
+  const name = String(m?.name || "").trim().toLowerCase();
+  const bySku = key ? stock.find((s) => s.sku.toLowerCase() === key) : undefined;
+  if (bySku) return bySku;
+  if (!name) return null;
+  const named = stock.filter((s) => s.name.trim().toLowerCase() === name);
+  const mine = named.find((s) => clientId && s.ownerClientId === clientId);
+  const free = named.find((s) => !s.ownerClientId);
+  return (isClientBomRow(m) ? mine || free : free || mine) || named[0] || null;
+}
+
 /** BOM ni katalogdagi SKU bo'yicha yig'ish. Mijoz materiali va katalogda yo'q qatorlar alohida. */
-function buildPlan(wo: { dimensions: unknown }, stock: StockRow[]) {
+function buildPlan(wo: { dimensions: unknown; clientId?: string | null }, stock: StockRow[]) {
   const materials: any[] = Array.isArray((wo.dimensions as any)?.materials) ? (wo.dimensions as any).materials : [];
   const bySku = new Map<string, PlanLine>();
   const unmatched: string[] = [];
@@ -157,21 +181,24 @@ function buildPlan(wo: { dimensions: unknown }, stock: StockRow[]) {
   const outside: MaterialFlowOutsideLine[] = [];
   for (const m of materials) {
     const name = String(m?.name || "").trim();
-    const source = m?.acquisitionSource || m?.sourceType;
     const plan = Number(m?.planQty) || Number(m?.qty) || 0;
     const rawKey = String(m?.sku || m?.id || "").trim();
     const unit = String(m?.unit || "sheets");
-    if (source === "client" || /mijoz/i.test(String(m?.supplier || "")) || /mijoz/i.test(name)) {
+    const clientRow = isClientBomRow(m);
+    const key = rawKey.toLowerCase();
+    const row = plan > 0 || clientRow ? matchStockRow(m, stock, wo.clientId) : null;
+    // Mijoz materiali omborda o'z kartasida (egasi shu mijoz) bo'lsa — oddiy oqimda yuradi
+    const ownedHere = !!row?.ownerClientId && row.ownerClientId === wo.clientId;
+    if (clientRow && !ownedHere) {
       if (name) clientSupplied.push(name);
       if (name || rawKey) outside.push({ sku: rawKey, name: name || rawKey, unit, plan, reason: "client" });
       continue;
     }
     if (!(plan > 0)) continue;
-    const key = rawKey.toLowerCase();
-    const row =
-      (key && stock.find((s) => s.sku.toLowerCase() === key)) ||
-      (name && stock.find((s) => s.name.trim().toLowerCase() === name.toLowerCase())) ||
-      null;
+    if (row?.ownerClientId && !ownedHere) {
+      outside.push({ sku: row.sku, name: row.name, unit, plan, reason: "foreign_client" });
+      continue;
+    }
     if (!row) {
       // Katalog = ombor qoldiqlari jadvali. "Add Material" bilan qo'lda yozilgan qatorga vaqtinchalik id beriladi.
       unmatched.push(name || key || "?");
@@ -884,9 +911,7 @@ export async function closeWorkOrderMaterials(
     const materials: any[] = Array.isArray(dims.materials) ? dims.materials : [];
     const rowsBySku = new Map<string, number[]>();
     materials.forEach((m, idx) => {
-      const key = String(m?.sku || m?.id || "").trim().toLowerCase();
-      const name = String(m?.name || "").trim().toLowerCase();
-      const row = stock.find((s) => s.sku.toLowerCase() === key) || stock.find((s) => s.name.trim().toLowerCase() === name);
+      const row = matchStockRow(m, stock, wo.clientId);
       if (row && consumed.has(row.sku)) rowsBySku.set(row.sku, [...(rowsBySku.get(row.sku) || []), idx]);
     });
     const nextMaterials = materials.map((m) => ({ ...m }));
