@@ -4714,9 +4714,16 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
           deadline={formData.deadline}
           site={formData.site}
           telegramMeta={(data as any).telegramMeta}
-          onSuccess={(meta) => {
-            if (meta) {
-              updateTabData(tab.id, { telegramMeta: meta });
+          onSuccess={(meta, released) => {
+            if (released) {
+              // The server made it Active; the form must not save it back as a draft
+              setFormData((prev) => (prev.status === "Draft" ? { ...prev, status: "Active" } : prev));
+            }
+            if (meta || released) {
+              updateTabData(tab.id, {
+                ...(meta ? { telegramMeta: meta } : {}),
+                ...(released ? { status: "Active" } : {}),
+              });
             }
           }}
         />

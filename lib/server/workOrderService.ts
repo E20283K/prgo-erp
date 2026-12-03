@@ -932,7 +932,9 @@ export async function upsertWorkOrder(
   // must not come back to life because a field was left out.
   const rawStatus = (data.status || "").trim();
   let requestedStatus: WorkOrderStatus = (existingOrder?.status as WorkOrderStatus | undefined) ?? "Active";
-  if (rawStatus === "Draft") requestedStatus = "Draft";
+  // Once the passport went to the orders group the floor was told to start: it is no draft again.
+  const dispatched = Boolean((existingOrder?.telegramMeta as { messageId?: unknown } | null)?.messageId);
+  if (rawStatus === "Draft") requestedStatus = dispatched && existingOrder?.status !== "Draft" ? requestedStatus : "Draft";
   else if (rawStatus === "Active") requestedStatus = "Active";
   else if (rawStatus === "In Production" || rawStatus === "In_Production") requestedStatus = "In Production";
   else if (rawStatus === "Completed") requestedStatus = "Completed";
@@ -1625,6 +1627,70 @@ export async function checkCreditHold(params: {
     return null;
   }
   return `${credit.reason} Buyurtma ishlab chiqarishga chiqarilmaydi. Shoshilinch buyurtmani faqat rahbar chiqara oladi.`;
+}
+
+/**
+ * The passport sent to the orders group tells the floor to start work, so a Draft order
+ * leaves Draft when it is sent: it gets the checks a release gets (a client from CRM, credit)
+ * and becomes Active, before the card is drawn so the card shows it. Other statuses pass as they are.
+ */
+export async function releaseDraftForDispatch(
+  idOrDocNo: string,
+  companyCode: string = "PRINTGOO"
+): Promise<{ released: boolean; error?: string }> {
+  const companyId = await getCompanyIdByCode(companyCode);
+  const wo = await db.query.workOrders.findFirst({
+    where: and(
+      eq(workOrders.companyId, companyId),
+      isUuid(idOrDocNo) ? or(eq(workOrders.id, idOrDocNo), eq(workOrders.docNo, idOrDocNo)) : eq(workOrders.docNo, idOrDocNo)
+    ),
+  });
+  if (!wo) return { released: false, error: "Ish buyurtmasi topilmadi" };
+  if (wo.status === "Cancelled") return { released: false, error: "Bekor qilingan buyurtmani yuborib bo'lmaydi" };
+  if (wo.status !== "Draft") return { released: false };
+
+  if (!wo.clientId) return { released: false, error: unknownClientMessage(wo.customerName) };
+  const hold = await checkCreditHold({
+    companyId,
+    clientId: wo.clientId,
+    workOrderId: wo.id,
+    docNo: wo.docNo,
+    priority: wo.priority,
+  });
+  if (hold) return { released: false, error: hold };
+
+  await db
+    .update(workOrders)
+    .set({ status: deriveWorkOrderStatus("Active", wo.stage), updatedAt: new Date() })
+    .where(eq(workOrders.id, wo.id));
+  try {
+    await recordWorkOrderAuditLog({
+      companyId,
+      workOrderId: wo.id,
+      docNo: wo.docNo,
+      action: "update",
+      author: { id: "system", name: "Tizim", role: "System" },
+      category: "status",
+      actionText: "Qoralama → Active: Telegram guruhga yuborildi",
+    });
+  } catch (auditErr) {
+    console.error("[WorkOrder Audit] Draft release:", auditErr);
+  }
+  return { released: true };
+}
+
+/** Puts a just-released order back to Draft when its passport could not be sent. */
+export async function undoDraftRelease(idOrDocNo: string, companyCode: string = "PRINTGOO"): Promise<void> {
+  const companyId = await getCompanyIdByCode(companyCode);
+  await db
+    .update(workOrders)
+    .set({ status: "Draft", updatedAt: new Date() })
+    .where(
+      and(
+        eq(workOrders.companyId, companyId),
+        isUuid(idOrDocNo) ? or(eq(workOrders.id, idOrDocNo), eq(workOrders.docNo, idOrDocNo)) : eq(workOrders.docNo, idOrDocNo)
+      )
+    );
 }
 
 /**

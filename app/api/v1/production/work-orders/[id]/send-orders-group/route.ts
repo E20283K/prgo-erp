@@ -5,6 +5,7 @@ import {
   updateTelegramOrderCardStatus,
 } from "@/lib/server/telegramService";
 import { parseOrderCardLogo } from "@/lib/server/orderCardGenerator";
+import { releaseDraftForDispatch, undoDraftRelease } from "@/lib/server/workOrderService";
 
 export const dynamic = "force-dynamic";
 
@@ -98,7 +99,13 @@ export async function POST(
       });
     }
 
-    // 3. Yangi buyurtma yuborish (yoki qayta yangi xabar sifatida yuborish)
+    // 3. Yangi buyurtma yuborish (yoki qayta yangi xabar sifatida yuborish).
+    // Pasport guruhga ketishi — ishni boshlash buyrug'i: qoralama shu yerda Active bo'ladi.
+    const release = await releaseDraftForDispatch(id, companyCode);
+    if (release.error) {
+      return NextResponse.json({ success: false, error: release.error }, { status: 400 });
+    }
+
     const result = await sendWorkOrderToOrdersGroup({
       workOrderId: id,
       chatId: chatId || undefined,
@@ -109,6 +116,7 @@ export async function POST(
     });
 
     if (!result.success) {
+      if (release.released) await undoDraftRelease(id, companyCode);
       return NextResponse.json(
         { success: false, error: result.error },
         { status: 400 }
@@ -120,6 +128,7 @@ export async function POST(
       message: "Buyurtma Telegram guruhiga muvaffaqiyatli jo'natildi",
       data: result.message,
       telegramMeta: result.telegramMeta,
+      released: release.released,
     });
   } catch (error) {
     console.error("[POST /api/v1/production/work-orders/[id]/send-orders-group] Error:", error);

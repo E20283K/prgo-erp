@@ -54,7 +54,8 @@ interface TelegramOrdersGroupModalProps {
   /** Production site (branch or company id); picks the orders group. */
   site?: string;
   telegramMeta?: WorkOrderTelegramMeta | null;
-  onSuccess?: (meta?: WorkOrderTelegramMeta) => void;
+  /** released: the order was a draft and became Active when it was sent. */
+  onSuccess?: (meta?: WorkOrderTelegramMeta, released?: boolean) => void;
 }
 
 interface ChatOption {
@@ -325,7 +326,7 @@ export function TelegramOrdersGroupModal({
           severity: "success",
         });
 
-        if (onSuccess) onSuccess(json.telegramMeta);
+        if (onSuccess) onSuccess(json.telegramMeta, Boolean(json.released));
         closeDialog();
       } else {
         addNotification({
