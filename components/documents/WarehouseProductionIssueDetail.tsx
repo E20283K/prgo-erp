@@ -55,7 +55,7 @@ import {
   Scissors,
   ArrowRight,
 } from "lucide-react";
-import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { LocationSelect } from "@/components/common/WarehouseSelect";
 import { FieldCombobox, type ComboboxOption } from "@/components/ui/field-combobox";
 import { SHOP_LOCATION } from "@/lib/shopFloor";
 
@@ -490,7 +490,7 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
   const handlePostDocument = async () => {
     if (isLocked) return;
     if (!doc.warehouse?.trim()) {
-      alert("Omborni tanlash shart!");
+      alert("Joyni tanlang!");
       return;
     }
     if (doc.items.length === 0) {
@@ -787,13 +787,11 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
           <Label className="text-[11px] text-muted-foreground">
             {doc.operationType === "ProductionIssue" ? "Qayerdan *" : "Qayerga *"}
           </Label>
-          <WarehouseSelect
-            includeShop
+          <LocationSelect
             value={doc.warehouse}
             disabled={isLocked}
-            onValueChange={(val) => handleFieldChange("warehouse", val.warehouseName)}
-            placeholder="Omborni tanlang..."
-            className="h-8 text-xs bg-background"
+            onValueChange={(name) => handleFieldChange("warehouse", name)}
+            className="h-8"
           />
         </div>
 

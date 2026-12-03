@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FieldCombobox } from "@/components/ui/field-combobox";
+import { useCompanyWarehouse } from "@/components/common/WarehouseSelect";
 import { Loader2, Image as ImageIcon, Upload, X } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
@@ -28,7 +29,6 @@ const EMPTY_FORM = {
   quantity: "",
   unit: "pcs",
   costPricePerUnit: "",
-  locationName: "",
   locationShelf: "",
   batchNo: "",
   notes: "",
@@ -69,8 +69,8 @@ const UNIT_OPTIONS = [
 
 /** Ishlab chiqarish siklisiz, avvaldan mavjud tayyor mahsulotni omborga to'g'ridan-to'g'ri kirim qilish */
 export function FgOpeningBalanceDialog({ open, onOpenChange }: FgOpeningBalanceDialogProps) {
-  const { crmCustomers, warehousesList, finishedGoods, upsertFinishedGoodAsync, loadFinishedGoods } = useWorkspaceStore(
-    useShallow((s) => ({ crmCustomers: s.crmCustomers, warehousesList: s.warehousesList, finishedGoods: s.finishedGoods, upsertFinishedGoodAsync: s.upsertFinishedGoodAsync, loadFinishedGoods: s.loadFinishedGoods }))
+  const { crmCustomers, finishedGoods, upsertFinishedGoodAsync, loadFinishedGoods } = useWorkspaceStore(
+    useShallow((s) => ({ crmCustomers: s.crmCustomers, finishedGoods: s.finishedGoods, upsertFinishedGoodAsync: s.upsertFinishedGoodAsync, loadFinishedGoods: s.loadFinishedGoods }))
   );
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -82,10 +82,7 @@ export function FgOpeningBalanceDialog({ open, onOpenChange }: FgOpeningBalanceD
     () => (crmCustomers || []).map((c: any) => ({ value: c.name, label: c.name })),
     [crmCustomers]
   );
-  const warehouseOptions = useMemo(
-    () => ((warehousesList || []) as any[]).map((w: any) => ({ value: w.name, label: w.name })),
-    [warehousesList]
-  );
+  const companyWarehouse = useCompanyWarehouse();
 
   const totalValue = (Number(form.quantity) || 0) * (Number(form.costPricePerUnit) || 0);
   const skuTaken = useMemo(
@@ -125,7 +122,6 @@ export function FgOpeningBalanceDialog({ open, onOpenChange }: FgOpeningBalanceD
     setError("");
     try {
       const customer = (crmCustomers || []).find((c: any) => c.name === form.customerName.trim());
-      const warehouse = (warehousesList || []).find((w: any) => w.name === form.locationName);
       const sku = form.sku.trim() || `FG-OB-${Date.now().toString().slice(-6)}`;
       const unitCost = Number(form.costPricePerUnit) || 0;
 
@@ -139,8 +135,8 @@ export function FgOpeningBalanceDialog({ open, onOpenChange }: FgOpeningBalanceD
         quantity: qty,
         unit: form.unit,
         batchNo: form.batchNo.trim() || null,
-        locationName: form.locationName || null,
-        warehouseId: warehouse?.id || null,
+        locationName: companyWarehouse?.name || null,
+        warehouseId: companyWarehouse?.id || null,
         locationShelf: form.locationShelf.trim() || null,
         notes: form.notes.trim() || "Boshlang'ich qoldiq",
         imageUrl: imageUrl || null,
@@ -273,18 +269,6 @@ export function FgOpeningBalanceDialog({ open, onOpenChange }: FgOpeningBalanceD
               className="h-8 text-xs font-mono"
               value={form.costPricePerUnit}
               onChange={(e) => set("costPricePerUnit", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Ombor</Label>
-            <FieldCombobox
-              value={form.locationName}
-              onChange={(v) => set("locationName", v)}
-              options={warehouseOptions}
-              placeholder="Tanlang"
-              searchPlaceholder="Qidirish"
-              emptyText="Topilmadi"
-              className="h-8 text-xs"
             />
           </div>
           <div className="space-y-1">

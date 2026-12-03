@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import {
   WmsMode,
@@ -34,7 +34,6 @@ import {
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
-import { SmartCombobox, ComboboxItem } from "@/components/ui/smart-combobox";
 import {
   Layers,
   Map,
@@ -454,52 +453,17 @@ export function WarehouseWmsView({ tab }: { tab?: any } = {}) {
     totalItemsCount: 0,
   };
 
-  const displayWarehouses = useMemo(() => {
-    if (warehousesList.length > 0) return warehousesList;
-    if (layoutData?.warehouse) return [layoutData.warehouse];
-    return [];
-  }, [warehousesList, layoutData?.warehouse]);
-
-  const warehouseOptions: ComboboxItem[] = useMemo(() => {
-    return displayWarehouses.map((w: any) => {
-      return {
-        value: w.id,
-        label: w.name || w.code || "Ombor",
-        code: w.code || undefined,
-        description: w.company?.name || undefined,
-        group: w.branch?.name || (w.company?.name || "Omborlar"),
-        icon: Warehouse,
-      };
-    });
-  }, [displayWarehouses]);
-
-  const handleWarehouseChange = (newWarehouseId: string) => {
-    if (!newWarehouseId || newWarehouseId === activeWarehouseId) return;
-    setActiveWarehouseId(newWarehouseId);
-    setSelectedRack(null);
-    setSelectedBin(null);
-    setSelectedBinItem(null);
-    setMode("map");
-  };
+  const warehouseName = (warehousesList.find((w: any) => w.id === activeWarehouseId) || warehousesList[0] || layoutData?.warehouse)?.name || "Ombor";
 
   return (
     <div className="w-full h-full flex flex-col bg-background overflow-hidden">
       {/* ─── Top Control Toolbar (Kompakt 1C/Linear Standart) ────────────────────── */}
       <div className="h-10 px-3 border-b border-border bg-card flex items-center justify-between gap-3 shrink-0">
-        {/* Chap qism: Ombor tanlagich va Interaktiv Breadcrumb */}
+        {/* Chap qism: Ombor nomi va Interaktiv Breadcrumb */}
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-64 sm:w-72 shrink-0">
-            <SmartCombobox
-              value={activeWarehouseId}
-              onChange={handleWarehouseChange}
-              options={warehouseOptions}
-              placeholder="Omborni tanlang..."
-              searchPlaceholder="Ombor nomi yoki kodi..."
-              emptyText="Bunday ombor topilmadi"
-              allowCustom={false}
-              popoverWidth="w-[360px]"
-              className="h-7.5 text-xs font-semibold px-2.5"
-            />
+          <div className="flex items-center gap-1.5 text-xs font-semibold shrink-0">
+            <Warehouse className="size-3.5 text-muted-foreground" />
+            <span className="truncate max-w-48">{warehouseName}</span>
           </div>
 
           <div className="h-4 w-px bg-border mx-1 shrink-0" />

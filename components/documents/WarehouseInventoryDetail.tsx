@@ -42,7 +42,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { LocationSelect, useDefaultWarehouse } from "@/components/common/WarehouseSelect";
 import { gsmOf, sheetsFromKg } from "@/lib/paperWeight";
 import { SHOP_COUNT_TOLERANCE, varianceRatio } from "@/lib/shopFloor";
 
@@ -174,7 +174,7 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
     return {
       id: d.id || tab.id,
       date: d.date || d.countDate || new Date().toISOString().split("T")[0],
-      warehouse: d.warehouse || d.location || d.locationName || (warehousesList[0]?.name || "Asosiy ombor"),
+      warehouse: d.warehouse || d.location || d.locationName || (warehousesList[0]?.name || ""),
       categoryFilter: d.categoryFilter || "ALL",
       countedBy: d.countedBy || (employees[0]?.fullName || "Ombor mudiri"),
       notes: d.notes || "",
@@ -185,6 +185,7 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
 
   const [doc, setDoc] = useState<InventoryCountDoc>(initialDoc);
   const isLocked = doc.status === "Completed";
+  useDefaultWarehouse(doc.warehouse, (w) => setDoc((prev) => (prev.warehouse ? prev : { ...prev, warehouse: w.name })), !isLocked);
   const isDraft =
     !doc.id ||
     doc.id.startsWith("draft-") ||
@@ -355,7 +356,7 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
   const handlePostDocument = async () => {
     if (isLocked) return;
     if (!doc.warehouse?.trim()) {
-      alert("Omborni tanlash shart!");
+      alert("Joyni tanlang!");
       return;
     }
     if (doc.items.length === 0) {
@@ -677,14 +678,11 @@ export function WarehouseInventoryDetail({ tab }: { tab: DocumentTab }) {
         </div>
 
         <div className="space-y-1 sm:col-span-1 md:col-span-2">
-          <Label className="text-[11px] text-muted-foreground">Sanayotgan ombor *</Label>
-          <WarehouseSelect
-            includeShop
+          <Label className="text-[11px] text-muted-foreground">Joy *</Label>
+          <LocationSelect
             value={doc.warehouse}
             disabled={isLocked}
-            onValueChange={(val) => handleFieldChange("warehouse", val.warehouseName)}
-            placeholder="Omborni tanlang..."
-            className="h-7 text-xs bg-background"
+            onValueChange={(name) => handleFieldChange("warehouse", name)}
           />
         </div>
 

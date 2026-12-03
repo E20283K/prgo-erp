@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { LocationSelect } from "@/components/common/WarehouseSelect";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
 import { SHOP_LOCATION } from "@/lib/shopFloor";
@@ -161,14 +161,13 @@ export function CutSheetsDialog({ open, onOpenChange }: CutSheetsDialogProps) {
         <div className="p-4 grid grid-cols-2 gap-3 text-xs">
           <div className="space-y-1 col-span-2">
             <Label className="text-[11px] text-muted-foreground">Joy</Label>
-            <WarehouseSelect
-              includeShop
+            <LocationSelect
               value={location}
-              onValueChange={(v) => {
-                setLocation(v.warehouseName);
+              onValueChange={(name) => {
+                setLocation(name);
                 setSku("");
               }}
-              className="h-8 text-xs"
+              className="h-8"
             />
           </div>
 

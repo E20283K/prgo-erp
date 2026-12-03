@@ -52,7 +52,7 @@ import {
   Search,
   DollarSign,
 } from "lucide-react";
-import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { useDefaultWarehouse } from "@/components/common/WarehouseSelect";
 import { FieldCombobox, type ComboboxOption } from "@/components/ui/field-combobox";
 
 const GridEditor = dynamic(
@@ -160,6 +160,7 @@ export function WarehouseWriteOffDetail({ tab }: { tab: DocumentTab }) {
 
   const [doc, setDoc] = useState<WriteOffDoc>(initialDoc);
   const isLocked = doc.status === "Completed";
+  useDefaultWarehouse(doc.warehouse, (w) => setDoc((prev) => (prev.warehouse ? prev : { ...prev, warehouse: w.name })), !isLocked);
   const isDraft =
     !doc.id ||
     doc.id.startsWith("draft-") ||
@@ -398,7 +399,7 @@ export function WarehouseWriteOffDetail({ tab }: { tab: DocumentTab }) {
   const handlePostDocument = async () => {
     if (isLocked) return;
     if (!doc.warehouse?.trim()) {
-      alert("Hisobdan chiqaruvchi omborni tanlang!");
+      alert("Tashkilot ombori topilmadi!");
       return;
     }
     if (doc.items.length === 0) {
@@ -646,17 +647,6 @@ export function WarehouseWriteOffDetail({ tab }: { tab: DocumentTab }) {
               className="h-7 text-xs font-mono bg-background flex-1"
             />
           </div>
-        </div>
-
-        <div className="space-y-1 sm:col-span-1 md:col-span-2">
-          <Label className="text-[11px] text-muted-foreground">Hisobdan chiqaruvchi ombor *</Label>
-          <WarehouseSelect
-            value={doc.warehouse}
-            disabled={isLocked}
-            onValueChange={(val) => handleFieldChange("warehouse", val.warehouseName)}
-            placeholder="Omborni tanlang..."
-            className="h-7 text-xs bg-background"
-          />
         </div>
 
         <div className="space-y-1 sm:col-span-1 md:col-span-3">

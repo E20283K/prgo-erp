@@ -60,7 +60,7 @@ import {
 } from "@/components/ui/context-menu";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldCombobox, type ComboboxOption } from "@/components/ui/field-combobox";
-import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { useDefaultWarehouse } from "@/components/common/WarehouseSelect";
 import {
   ArrowDownToLine,
   Plus,
@@ -148,6 +148,7 @@ export function WarehouseReceiptDetail({ tab }: { tab: DocumentTab }) {
 
   const [doc, setDoc] = useState<WarehouseReceiptDoc>(initialDoc);
   const isPosted = doc.status === "Accepted";
+  useDefaultWarehouse(doc.location, (w) => setDoc((prev) => (prev.location ? prev : { ...prev, location: w.name })), !isPosted);
 
   // Dialog states for modal pickers
   const [isWoDialogOpen, setIsWoDialogOpen] = useState(false);
@@ -590,7 +591,7 @@ export function WarehouseReceiptDetail({ tab }: { tab: DocumentTab }) {
     }
 
     if (!doc.location?.trim()) {
-      alert("Qabul qiluvchi omborni tanlash shart!");
+      alert("Tashkilot ombori topilmadi!");
       return;
     }
     const unnamed = doc.items.filter((l) => !l.name.trim() && !l.sku.trim());
@@ -747,20 +748,6 @@ export function WarehouseReceiptDetail({ tab }: { tab: DocumentTab }) {
             placeholder="INV-2026-..."
             onChange={(e) => handleFieldChange("poNumber", e.target.value)}
             className="h-7 text-xs font-mono bg-background"
-          />
-        </div>
-
-        {/* Warehouse Location Selector */}
-        <div className="space-y-1">
-          <Label className="text-[11px] text-muted-foreground">Qabul qiluvchi ombor *</Label>
-          <WarehouseSelect
-            value={doc.location}
-            disabled={isPosted}
-            onValueChange={(val) => {
-              handleFieldChange("location", val.warehouseName);
-            }}
-            placeholder="Omborni tanlang..."
-            className="h-7 text-xs bg-background"
           />
         </div>
 

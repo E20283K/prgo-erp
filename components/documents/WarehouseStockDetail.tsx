@@ -63,7 +63,7 @@ import {
   parseFormat,
 } from "@/lib/paperSpec";
 import { ReturnOffcutDialog } from "@/components/grid/ReturnOffcutDialog";
-import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { useDefaultWarehouse } from "@/components/common/WarehouseSelect";
 import { MaterialImageModal } from "@/components/documents/MaterialImageModal";
 import { MaterialImageUploadDialog } from "@/components/documents/MaterialImageUploadDialog";
 import { SupplierSelect } from "@/components/common/SupplierSelect";
@@ -209,6 +209,9 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
   }, [warehouseStock, tab.documentData, tab.id]);
 
   const [doc, setDoc] = useState<WarehouseStockRecord>(stockItem);
+  useDefaultWarehouse(doc.location, (w) =>
+    setDoc((prev) => (prev.location ? prev : { ...prev, location: w.name, warehouseId: prev.warehouseId || w.id }))
+  );
 
   // Karta egasi uchun mijozlar (faqat bazadagi, UUID li yozuvlar)
   useEffect(() => {
@@ -1675,32 +1678,13 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
                     </div>
                   </div>
 
-                  {/* 3 ta Kaskadli Bosqich — To'liq kenglikda */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {/* 1. Ombor */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <HintLabel hint={FIELD_HINTS.warehouse} required>Ombor</HintLabel>
-                        {isWmsLoading && <span className="text-[9px] text-primary animate-pulse font-normal">Yuklanmoqda...</span>}
-                      </div>
-                      <WarehouseSelect
-                        value={doc.location || ""}
-                        warehouseId={doc.warehouseId || activeWarehouseId}
-                        onValueChange={(val) => {
-                          handleFieldChange("location", val.warehouseName);
-                          handleFieldChange("warehouseId", val.warehouseId);
-                          setSelectedRackId("");
-                          handleFieldChange("locationShelf", "");
-                        }}
-                        placeholder="Omborni tanlang..."
-                        className="h-8 text-xs font-medium"
-                      />
-                    </div>
-
-                    {/* 2. Stelaj */}
+                  {/* Stelaj va yacheyka (ombor bitta) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {/* 1. Stelaj */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <HintLabel hint={FIELD_HINTS.rack}>Stelaj</HintLabel>
+                        {isWmsLoading && <span className="text-[9px] text-primary animate-pulse font-normal">Yuklanmoqda...</span>}
                         {selectedRackId && (
                           <button
                             type="button"
@@ -1724,7 +1708,7 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
                           }
                         }}
                         options={rackOptions}
-                        placeholder={!activeWarehouseId ? "Avval omborni tanlang" : "Stelajni tanlang..."}
+                        placeholder={!activeWarehouseId ? "Ombor topilmadi" : "Stelajni tanlang..."}
                         searchPlaceholder="Stelaj kodi yoki nomi..."
                         disabled={!activeWarehouseId}
                         allowCustom={false}
@@ -1732,7 +1716,7 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
                       />
                     </div>
 
-                    {/* 3. Katak */}
+                    {/* 2. Katak */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <HintLabel hint={FIELD_HINTS.bin}>Katak</HintLabel>
@@ -1761,7 +1745,7 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
                         options={binOptions}
                         placeholder={
                           !activeWarehouseId
-                            ? "Avval omborni tanlang"
+                            ? "Ombor topilmadi"
                             : !selectedRackId
                             ? "Katakni tanlang..."
                             : "Katak kodi (masalan: A-01-2-3)..."

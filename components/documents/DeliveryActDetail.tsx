@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { useDefaultWarehouse } from "@/components/common/WarehouseSelect";
 import {
   GridCell,
   GridCellKind,
@@ -129,7 +129,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
       vatAmount,
       totalAmount: total,
       currency: d.currency || "UZS",
-      warehouse: d.warehouse || "Main Factory — Tashkent",
+      warehouse: d.warehouse || "",
       carrier: d.carrier || "",
       driverName: d.driverName || "",
       recipientName: d.recipientName || "J. Rahimov (Ombor mudiri)",
@@ -180,6 +180,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
   }, [storeRecord]);
 
   const isPosted = form.status === "Signed & Stamped";
+  useDefaultWarehouse(form.warehouse, (w) => setForm((prev) => (prev.warehouse ? prev : { ...prev, warehouse: w.name })), !isPosted);
 
   const handleSelectCarrier = useCallback(
     (profile: CarrierProfile) => {
@@ -826,17 +827,6 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
               </div>
 
               <div className="grid grid-cols-1 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">{t("warehouse")}</Label>
-                  <WarehouseSelect
-                    value={form.warehouse}
-                    disabled={isPosted}
-                    onValueChange={(val) => handleFieldChange("warehouse", val.warehouseName)}
-                    placeholder="Chiqim omborini tanlang..."
-                    className="h-7 text-xs bg-background"
-                  />
-                </div>
-
                 <div className="space-y-1">
                   <Label className="text-[11px] text-muted-foreground flex items-center justify-between">
                     <span>{t("carrier")} & Transport</span>

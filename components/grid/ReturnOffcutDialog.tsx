@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
-import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { useDefaultWarehouse } from "@/components/common/WarehouseSelect";
 import { Scissors, Check, PackagePlus, AlertCircle, ArrowRight } from "lucide-react";
 
 interface ReturnOffcutDialogProps {
@@ -61,6 +61,7 @@ export function ReturnOffcutDialog({ open, onOpenChange }: ReturnOffcutDialogPro
   const [cutDimensions, setCutDimensions] = useState<string>("");
   const [quantity, setQuantity] = useState<string>("");
   const [location, setLocation] = useState<string>("");
+  useDefaultWarehouse(location, (w) => setLocation(w.name));
   const [operator, setOperator] = useState<string>("");
 
   const parentMaterial = useMemo(() => {
@@ -247,7 +248,7 @@ export function ReturnOffcutDialog({ open, onOpenChange }: ReturnOffcutDialogPro
 
             <Separator className="my-1" />
 
-            {/* Quantity and Location */}
+            {/* Quantity */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium text-foreground">
@@ -268,17 +269,6 @@ export function ReturnOffcutDialog({ open, onOpenChange }: ReturnOffcutDialogPro
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-foreground">
-                  Ombordagi saqlash joyi *
-                </Label>
-                <WarehouseSelect
-                  value={location}
-                  onValueChange={(val) => setLocation(val.warehouseName)}
-                  placeholder="Omborni tanlang..."
-                  className="h-8 text-xs"
-                />
-              </div>
             </div>
 
             <div className="space-y-1.5">

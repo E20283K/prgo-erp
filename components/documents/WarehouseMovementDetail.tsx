@@ -56,7 +56,7 @@ import {
   Search,
   ExternalLink,
 } from "lucide-react";
-import { WarehouseSelect } from "@/components/common/WarehouseSelect";
+import { LocationSelect } from "@/components/common/WarehouseSelect";
 import { gsmOf, sheetWeightG, sheetsFromKg } from "@/lib/paperWeight";
 
 const GridEditor = dynamic(
@@ -329,11 +329,11 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
   const handlePostMovement = async () => {
     if (isLocked) return;
     if (!doc.from?.trim()) {
-      alert("Chiquvchi omborni tanlash shart!");
+      alert("Qayerdan ekanini tanlang!");
       return;
     }
     if (!doc.to?.trim()) {
-      alert("Qabul qiluvchi omborni tanlash shart!");
+      alert("Qayerga ekanini tanlang!");
       return;
     }
     if (doc.from === doc.to) {
@@ -577,15 +577,12 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
         <div className="space-y-1 sm:col-span-1 md:col-span-2">
           <Label className="text-[11px] text-muted-foreground flex items-center gap-1">
             <Warehouse className="size-3 text-amber-600 dark:text-amber-400" />
-            <span>Chiquvchi ombor (Qayerdan) *</span>
+            <span>Qayerdan *</span>
           </Label>
-          <WarehouseSelect
-            includeShop
+          <LocationSelect
             value={doc.from}
             disabled={isLocked}
-            onValueChange={(val) => handleFieldChange("from", val.warehouseName)}
-            placeholder="Chiqish omborini tanlang..."
-            className="h-7 text-xs bg-background"
+            onValueChange={(name) => handleFieldChange("from", name)}
           />
         </div>
 
@@ -593,15 +590,12 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
         <div className="space-y-1 sm:col-span-1 md:col-span-2">
           <Label className="text-[11px] text-muted-foreground flex items-center gap-1">
             <Warehouse className="size-3 text-emerald-600 dark:text-emerald-400" />
-            <span>Qabul qiluvchi ombor (Qayerga) *</span>
+            <span>Qayerga *</span>
           </Label>
-          <WarehouseSelect
-            includeShop
+          <LocationSelect
             value={doc.to}
             disabled={isLocked}
-            onValueChange={(val) => handleFieldChange("to", val.warehouseName)}
-            placeholder="Qabul omborini tanlang..."
-            className="h-7 text-xs bg-background"
+            onValueChange={(name) => handleFieldChange("to", name)}
           />
         </div>
 
