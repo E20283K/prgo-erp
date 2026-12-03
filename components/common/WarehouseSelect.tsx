@@ -22,7 +22,6 @@ export interface WarehouseItem {
   id: string;
   code: string;
   name: string;
-  type: string;
   branchId: string | null;
   companyId: string;
   companyName?: string;
@@ -126,11 +125,9 @@ export function WarehouseSelect({
               id: w.id,
               code: w.code,
               name: w.name,
-              type: w.type || "general",
               branchId: w.branchId ?? null,
               companyId: company.id,
               companyName: company.name,
-              // Kompaniyada bir nechta ombor bo'lishi mumkin — qoldiq ombor nomi bo'yicha yuritiladi
               fullLabel: `${company.name} · ${w.name}`,
             })
           ),
@@ -146,7 +143,6 @@ export function WarehouseSelect({
                   id: `shop:${g.companyId}`,
                   code: "SEX",
                   name: SHOP_LOCATION,
-                  type: "shop_floor",
                   branchId: null,
                   companyId: g.companyId,
                   companyName: g.companyName,

@@ -22,9 +22,9 @@ async function main() {
     console.error('Foydalanish: rename-company-warehouse.ts "<eski nom>" "<yangi nom>" [--apply]');
     process.exit(1);
   }
-  const all = await pgClient`select id, company_id, code, name, type from warehouses order by created_at`;
+  const all = await pgClient`select id, company_id, code, name from warehouses order by created_at`;
   console.log("Omborlar:");
-  for (const w of all) console.log(`  ${w.code}  ${w.name}  (${w.type})  company=${w.company_id}`);
+  for (const w of all) console.log(`  ${w.code}  ${w.name}  company=${w.company_id}`);
 
   const targets = all.filter((w) => w.name === OLD_NAME);
   // Ombor yozuvi bo'lmasa ham, eski joy nomi (masalan, "Tayyor mahsulotlar ombori") matn sifatida almashtiriladi
@@ -65,7 +65,7 @@ async function main() {
   const newQuoted = JSON.stringify(NEW_NAME);
   await pgClient.begin(async (tx) => {
     for (const w of targets) {
-      await tx.unsafe(`update warehouses set name = $1, code = $2, type = 'general', updated_at = now() where id = $3`, [
+      await tx.unsafe(`update warehouses set name = $1, code = $2, updated_at = now() where id = $3`, [
         NEW_NAME,
         newCode(w.code),
         w.id,

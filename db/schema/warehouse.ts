@@ -18,16 +18,7 @@ import { companies, branches } from "./core";
 import { items } from "./master";
 import { clients, suppliers, supplierOrders } from "./crm";
 
-// ─── Enums: 1C Uslubidagi Ombor Holatlari va Turlari ──────────────────────────
-
-export const warehouseTypeEnum = pgEnum("warehouse_type", [
-  "raw_materials",   // Xomashyo ombori (Qog'oz, bo'yoq, plyonka, ximiya)
-  "finished_goods",  // Tayyor mahsulotlar ombori
-  "spare_parts",     // Ehtiyot qismlar va asbob-uskunalar (ZAPCHAST / Shtamplar)
-  "hazmat_chemicals",// Xavfli kimyoviy moddalar (UB-lak, erituvchilar)
-  "scrap_offcuts",   // Otxod va qoldiqlar (Delovoy otxod)
-  "general",         // Umumiy / taqsimot ombori
-]);
+// ─── Enums: 1C Uslubidagi Ombor Holatlari ──────────────────────────
 
 export const warehouseReceiptStatusEnum = pgEnum("warehouse_receipt_status", [
   "Draft",       // Qoralama
@@ -141,7 +132,6 @@ export const warehouses = pgTable(
     }),
     code: varchar("code", { length: 32 }).notNull(), // Masalan: "WH-01", "MAIN", "FIN-SHOP"
     name: varchar("name", { length: 255 }).notNull(),
-    type: warehouseTypeEnum("type").default("raw_materials").notNull(),
     address: text("address"),
     zones: integer("zones").default(1).notNull(),
     capacity: varchar("capacity", { length: 64 }), // Masalan: "85%", "5000 m2"
@@ -154,7 +144,6 @@ export const warehouses = pgTable(
   (table) => [
     uniqueIndex("warehouses_company_code_uq").on(table.companyId, table.code),
     index("warehouses_company_idx").on(table.companyId),
-    index("warehouses_type_idx").on(table.companyId, table.type),
   ]
 );
 

@@ -71,13 +71,11 @@ export async function ensureDefaultWarehouses() {
     const compWhs = existingWarehouses.filter((w) => w.companyId === comp.id);
     if (compWhs.length > 0) continue;
 
-    const isYtt = comp.legalType === "YTT";
     await db.insert(warehouses).values({
       companyId: comp.id,
       branchId: null,
-      code: `WH-${isYtt ? "STORE" : "MAIN"}-${comp.code || Date.now().toString().slice(-4)}`,
-      name: isYtt ? "Savdo ombori" : "Asosiy ombor",
-      type: "general",
+      code: `WH-${comp.code || Date.now().toString().slice(-4)}`,
+      name: "Ombor",
       capacity: "1000 m2",
       zones: 1,
       isActive: true,
@@ -127,7 +125,6 @@ export async function upsertWarehouse(payload: any, companyCode: string = "PRINT
     branchId: null,
     code: payload.code || `WH-${Date.now().toString().slice(-4)}`,
     name: payload.name || "Yangi Ombor",
-    type: payload.type || "general",
     address: payload.address || null,
     zones: Number(payload.zones) || 1,
     capacity: payload.capacity || "100%",
