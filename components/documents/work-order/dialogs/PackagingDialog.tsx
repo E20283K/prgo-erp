@@ -1392,7 +1392,7 @@ export function PackagingDialog({
                 onClick={handleHandOver}
                 disabled={readyBoxes.length === 0 || overProducedQty > 0}
                 className="h-8 text-xs font-medium gap-1.5 cursor-pointer"
-                title={handOverBlockReason || "Qadoqlangan qutilarni tayyor mahsulot omboriga qabulga berish"}
+                title={handOverBlockReason || "Qadoqlangan qutilarni omborga qabulga berish"}
               >
                 <Truck className="size-3.5" />
                 <span>

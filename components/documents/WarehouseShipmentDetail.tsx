@@ -115,12 +115,6 @@ const DataEditor = dynamic(
   { ssr: false }
 );
 
-export const WAREHOUSE_LOCATIONS = [
-  "Main Factory — Tashkent (Tayyor mahsulot ombori)",
-  "Branch Warehouse — Samarkand (Taqsimot ombori)",
-  "Finishing Shop — Bukhara (Bosma sexi)",
-];
-
 export interface CarrierProfile {
   id: string;
   name: string;
@@ -1056,45 +1050,14 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Dynamically resolve all real warehouses from plants and postgres warehouses table
-  const availableWarehouses = useMemo(() => {
-    const list: { id: string; name: string; branch?: string }[] = [];
-
-    // 1. From plant records (each branch/plant has its own warehouses list)
-    plants.forEach((p) => {
-      if (Array.isArray(p.warehouses) && p.warehouses.length > 0) {
-        p.warehouses.forEach((w) => {
-          const displayName = plants.length > 1 ? `${p.name} — ${w.name}` : w.name;
-          list.push({
-            id: w.id || `${p.id}-${w.name}`,
-            name: displayName,
-            branch: p.name,
-          });
-        });
-      }
-    });
-
-    // 2. From postgres warehouses catalog
-    (warehousesList || []).forEach((wh: any) => {
-      const exists = list.some(
-        (item) => item.name.toLowerCase() === wh.name.toLowerCase() || item.id === wh.id
-      );
-      if (!exists) {
-        list.push({
-          id: wh.id || wh.name,
-          name: wh.name,
-        });
-      }
-    });
-
-    if (list.length === 0) {
-      return [
-        { id: "wh-1", name: "Asosiy tayyor mahsulot ombori" },
-        { id: "wh-2", name: "Xomashyo ombori" },
-      ];
-    }
-    return list;
-  }, [plants, warehousesList]);
+  // Tashkilotning yagona ombori (warehouses jadvali)
+  const availableWarehouses = useMemo(
+    () =>
+      (warehousesList || [])
+        .filter((wh: any) => wh?.name)
+        .map((wh: any) => ({ id: wh.id || wh.name, name: wh.name as string })),
+    [warehousesList]
+  );
 
   // Dynamic recipient branch options from real plants
   const branchList = useMemo(() => {
@@ -1225,7 +1188,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
   const isHolding = doc.status === "Reserved" || doc.status === "Picking" || doc.status === "Packed";
 
   // Ombor qo'lda tanlanmaydi: har bir satr o'z qoldig'i turgan ombordan chiqadi.
-  // Tayyor mahsulot — qadoqlanib qabul qilingan ombor, xomashyo — kirim qilingan ombor.
+  // Tayyor mahsulot — qadoqlanib qabul qilingan joy, material — kirim qilingan joy.
   // Aksessuar (2910) — savdo katalogida kirim qilingan ombor.
   const lineWarehouses = useMemo(() => {
     const out: { name: string; warehouseId?: string; isMaterial: boolean }[] = [];
@@ -1260,7 +1223,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     return out;
   }, [doc.items, finishedGoods, warehouseStock, tradingCatalog]);
 
-  // Server 1010 qoldig'ini hujjat ombori nomi bo'yicha qidiradi — xomashyo ombori ustuvor
+  // Server 1010 qoldig'ini hujjat ombori nomi bo'yicha qidiradi — 1010 satrining joyi ustuvor
   const derivedWarehouse = lineWarehouses.find((w) => w.isMaterial) || lineWarehouses[0];
   // O'tkazilgan hujjatda ombor muzlatilgan — saqlangan qiymat ko'rsatiladi
   const effectiveFrom = isLocked || !derivedWarehouse ? doc.from : derivedWarehouse.name;
@@ -1521,7 +1484,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
         if (data.notInStock) {
           toast.add({
             title: "Quti omborda emas",
-            description: "Quti hali tayyor mahsulot omboriga qabul qilinmagan.",
+            description: "Quti hali omborga qabul qilinmagan.",
             type: "error",
           });
           return;
@@ -3223,7 +3186,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               className="gap-2 cursor-pointer"
             >
               <Boxes className="size-3.5 text-indigo-500" />
-              <span>Xomashyo ombori (1010)</span>
+              <span>Materiallar (1010)</span>
               <ContextMenuShortcut>Shift+F4</ContextMenuShortcut>
             </ContextMenuItem>
 
@@ -3470,7 +3433,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
         onSave={handleSaveCarrierProfile}
       />
 
-      {/* ─── 2810 Tayyor Mahsulot Omboridan tanlash Dialogi ─── */}
+      {/* ─── 2810 Tayyor mahsulotdan tanlash dialogi ─── */}
       <PickFinishedGoodsDialog
         open={isFgPickerOpen}
         onOpenChange={setIsFgPickerOpen}

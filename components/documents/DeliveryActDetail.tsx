@@ -39,7 +39,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  WAREHOUSE_LOCATIONS,
   CarrierProfile,
   CarrierCombobox,
   CarrierDialog,

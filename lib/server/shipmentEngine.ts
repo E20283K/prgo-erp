@@ -18,6 +18,7 @@ import {
   tradingCatalog,
   warehouseFinishedGoods,
   warehouseStockBalances,
+  warehouses,
 } from "@/db/schema";
 import { and, asc, eq, sql } from "drizzle-orm";
 
@@ -231,6 +232,17 @@ async function lockFinishedGood(exec: DbExec, companyId: string, line: ShipmentS
   return candidates.find((fg) => line.sourceWorkOrderId && fg.workOrderId === line.sourceWorkOrderId) || candidates[0];
 }
 
+/** Tashkilotning yagona ombori nomi */
+async function companyWarehouseName(exec: DbExec, companyId: string): Promise<string | null> {
+  const [row] = await exec
+    .select({ name: warehouses.name })
+    .from(warehouses)
+    .where(eq(warehouses.companyId, companyId))
+    .orderBy(asc(warehouses.createdAt))
+    .limit(1);
+  return row?.name || null;
+}
+
 async function lockBalance(exec: DbExec, companyId: string, locationName: string, sku: string) {
   if (!sku) return null;
   const [row] = await exec
@@ -327,7 +339,7 @@ function missingMessage(r: ResolvedLine) {
     r.account === "2910"
       ? "aksessuarlar katalogida (2910)"
       : r.account === "2810"
-      ? "tayyor mahsulot omborida (2810, qabul qilingan)"
+      ? "tayyor mahsulot qoldiqlarida (2810, qabul qilingan)"
       : "xomashyo qoldiqlarida (1010)";
   return `${r.line.sku || "SKU yo'q"} — ${r.line.name}: ${where} topilmadi`;
 }
@@ -430,7 +442,8 @@ export async function postLines(exec: DbExec, ctx: StockOpContext, lines: Shipme
     // 2810: FG qabul qilinganda stock_balances ga ham yozilgan — ko'zgu qatori mavjud bo'lsa sinxronlaymiz
     if (g.handle.kind === "fg") {
       const fg = g.handle.row;
-      const mirror = await lockBalance(exec, ctx.companyId, fg.locationName || "Tayyor mahsulotlar ombori", fg.sku);
+      const location = fg.locationName || (await companyWarehouseName(exec, ctx.companyId));
+      const mirror = location ? await lockBalance(exec, ctx.companyId, location, fg.sku) : null;
       if (mirror) {
         const h: StockHandle = { kind: "balance", key: `1010:${mirror.id}`, account: "1010", label: fg.sku, unit: mirror.unit, row: mirror };
         await writeHandle(exec, h, Math.max(0, onHandOf(h) + direction * g.qty), reservedOf(h));

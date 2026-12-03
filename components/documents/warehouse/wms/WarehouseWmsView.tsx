@@ -462,18 +462,11 @@ export function WarehouseWmsView({ tab }: { tab?: any } = {}) {
 
   const warehouseOptions: ComboboxItem[] = useMemo(() => {
     return displayWarehouses.map((w: any) => {
-      let typeLabel = "Umumiy ombor";
-      if (w.type === "finished_goods") typeLabel = "Tayyor mahsulot";
-      else if (w.type === "raw_materials") typeLabel = "Xomashyo";
-      else if (w.type === "general" || w.type === "retail") typeLabel = "Savdo";
-      else if (w.type) typeLabel = w.type;
-
       return {
         value: w.id,
         label: w.name || w.code || "Ombor",
         code: w.code || undefined,
         description: w.company?.name || undefined,
-        badge: typeLabel,
         group: w.branch?.name || (w.company?.name || "Omborlar"),
         icon: Warehouse,
       };

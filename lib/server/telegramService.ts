@@ -2661,7 +2661,7 @@ export async function seedDefaultQuickReplies(companyId: string) {
       companyId,
       code: "READY_FOR_PICKUP",
       title: "Mahsulot tayyor",
-      content: "Mahsulotingiz to'liq tayyor bo'ldi va tayyor mahsulotlar omboriga qabul qilindi! Olib ketishingiz yoki yetkazib berishni tashkil qilishimiz mumkin.",
+      content: "Mahsulotingiz to'liq tayyor bo'ldi va omborga qabul qilindi! Olib ketishingiz yoki yetkazib berishni tashkil qilishimiz mumkin.",
       category: "production",
       sortOrder: 5,
     },

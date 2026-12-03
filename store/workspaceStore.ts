@@ -528,7 +528,7 @@ export interface FinishedGoodStockRecord {
   totalStockValue: number; // 2100.00
   location: string;
   warehouseId?: string;
-  locationShelf?: string; // "Tayyor Mahsulot Ombori — Rampa 2, Pallet P-04"
+  locationShelf?: string; // "Ombor — Rampa 2, Pallet P-04"
   palletCount?: number; // 3
   daysInStock: number; // 7
   status: "In Stock" | "Ready for Dispatch" | "Partially Shipped" | "Reserved" | "Shipped";

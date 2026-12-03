@@ -258,7 +258,7 @@ export function CustomerOrdersTab({
       const location = isFullyDelivered
         ? "Topshirilgan"
         : linkedFg
-        ? linkedFg.location || (linkedFg as any).locationName || "Tayyor Mahsulot Ombori"
+        ? linkedFg.location || (linkedFg as any).locationName || "Ombor"
         : shipped > 0
         ? "Qisman topshirilgan"
         : q.status === "Draft"
@@ -316,7 +316,7 @@ export function CustomerOrdersTab({
             ((fg as any).producedAt
               ? new Date((fg as any).producedAt).toISOString().split("T")[0]
               : "—"),
-          pressMachine: "Tayyor Mahsulot Ombori",
+          pressMachine: "Ombor",
           workOrderRef: fg.clientOrderId || (fg as any).orderNo || fg.workOrderId,
           product: fg.productName,
           orderedQty,
@@ -326,7 +326,7 @@ export function CustomerOrdersTab({
           location:
             fg.location ||
             [(fg as any).locationName, (fg as any).locationShelf].filter(Boolean).join(" — ") ||
-            "Tayyor Mahsulot Ombori",
+            "Ombor",
           unit: fg.unit || "pcs",
           amountUsd: Number(fg.totalStockValue || 0),
           status: fg.status || "In Stock",

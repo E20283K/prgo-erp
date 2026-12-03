@@ -273,7 +273,6 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     },
     'locations': {
       name: '',
-      type: '',
       address: '',
       zones: '',
       totalSKUs: '0',
@@ -838,7 +837,6 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
       cols = [
         { id: 'id', title: 'Loc ID', width: 90, icon: GridColumnIcon.HeaderReference },
         { id: 'name', title: 'Location Name', width: 260, icon: GridColumnIcon.HeaderString },
-        { id: 'type', title: 'Type', width: 110, icon: GridColumnIcon.HeaderLookup },
         { id: 'address', title: 'Address', width: 300, icon: GridColumnIcon.HeaderString },
         { id: 'zones', title: 'Zones', width: 80, icon: GridColumnIcon.HeaderNumber },
         { id: 'totalSKUs', title: 'SKUs', width: 80, icon: GridColumnIcon.HeaderNumber },

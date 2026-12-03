@@ -186,7 +186,7 @@ export function WarehouseMovementDialog({
                     {isEdit ? `Ko'chirish hujjati: ${formData.id}` : "Yangi ichki ko'chirish hujjati"}
                   </DialogTitle>
                   <DialogDescription className="text-[11px] text-muted-foreground mt-0.5">
-                    Omborlararo tovar harakati va moddiy hisob o'tkazmasi
+                    Ombor va sex o'rtasida ko'chirish
                   </DialogDescription>
                 </div>
               </div>
@@ -233,7 +233,7 @@ export function WarehouseMovementDialog({
             {/* Row 2: Origin and Destination Warehouses with visual transfer cue */}
             <div className="p-3 rounded-lg border border-border bg-muted/15 space-y-3">
               <div className="text-[11px] font-semibold text-muted-foreground flex items-center justify-between">
-                <span>Omborlar yo'nalishi</span>
+                <span>Yo'nalish</span>
                 <span className="text-[10px] font-normal text-muted-foreground font-mono">
                   Ierarxik tanlov
                 </span>
@@ -338,7 +338,7 @@ export function WarehouseMovementDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Transfer" className="text-xs">Tokchalararo / Omborlararo ko'chirish</SelectItem>
+                    <SelectItem value="Transfer" className="text-xs">Ko'chirish</SelectItem>
                     <SelectItem value="WriteOff" className="text-xs">Spisaniye (Yaroqsiz/Brakka chiqarish)</SelectItem>
                     <SelectItem value="CuttingReturn" className="text-xs">Qirqim qoldig'i (Otxod qaytarish)</SelectItem>
                   </SelectContent>

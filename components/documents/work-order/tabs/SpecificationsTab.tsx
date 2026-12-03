@@ -2678,7 +2678,7 @@ export function SpecificationsTab({
               {!formData.paperStock && warehouseStock.length === 0 && (
                 <div className="mt-1 flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400 font-mono">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                  <span>Xomashyo omborida qoldiqlar mavjud emas (Ombor modulidan kirim qiling)</span>
+                  <span>Omborda qoldiq yo&apos;q</span>
                 </div>
               )}
             </div>

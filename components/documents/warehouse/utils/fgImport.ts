@@ -49,11 +49,6 @@ export const FG_UNIT_OPTIONS: ImportOption[] = [
   { value: "m²", label: "m²", aliases: ["m²", "m2", "kv.m", "kvm", "sqm"] },
 ];
 
-/** Tayyor mahsulot omborlari; bunday ombor bo'lmasa hammasi (FgOpeningBalanceDialog bilan bir xil qoida) */
-export function pickFgWarehouses<T extends { type?: unknown; code?: unknown }>(all: T[]): T[] {
-  const fg = all.filter((w) => /finished/i.test(String(w.type || "")) || /^WH-FG/i.test(String(w.code || "")));
-  return fg.length > 0 ? fg : all;
-}
 
 export interface ParsedFgRow {
   rowNo: number;
@@ -162,7 +157,7 @@ export function validateFgRows(
 }
 
 export function buildFgTemplateXlsx(ctx: { customers: { name: string }[]; warehouses: { name: string }[] }): Promise<Blob> {
-  const whList = ctx.warehouses.length > 0 ? ctx.warehouses.map((w) => w.name) : ["Tayyor mahsulot ombori"];
+  const whList = ctx.warehouses.length > 0 ? ctx.warehouses.map((w) => w.name) : ["Ombor"];
   const customerList = Array.from(new Set(ctx.customers.map((c) => c.name).filter(Boolean)));
   return buildTemplateXlsx({
     sheetName: "Tayyor mahsulot",

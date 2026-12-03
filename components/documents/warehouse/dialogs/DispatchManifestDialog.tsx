@@ -298,7 +298,7 @@ export function DispatchManifestDialog({
               </div>
               <div className="text-right text-xs">
                 <span className="font-bold">PRINTGOO LOGISTICS</span>
-                <p className="text-gray-500">Tayyor mahsulotlar ombori</p>
+                <p className="text-gray-500">Ombor</p>
               </div>
             </div>
 

@@ -15,7 +15,6 @@ import { FieldCombobox } from "@/components/ui/field-combobox";
 import { Loader2, Image as ImageIcon, Upload, X } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
-import { pickFgWarehouses } from "@/components/documents/warehouse/utils/fgImport";
 
 interface FgOpeningBalanceDialogProps {
   open: boolean;
@@ -84,7 +83,7 @@ export function FgOpeningBalanceDialog({ open, onOpenChange }: FgOpeningBalanceD
     [crmCustomers]
   );
   const warehouseOptions = useMemo(
-    () => pickFgWarehouses<any>(warehousesList || []).map((w: any) => ({ value: w.name, label: w.name })),
+    () => ((warehousesList || []) as any[]).map((w: any) => ({ value: w.name, label: w.name })),
     [warehousesList]
   );
 

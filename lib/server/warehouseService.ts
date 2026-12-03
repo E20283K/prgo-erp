@@ -104,6 +104,17 @@ export async function getWarehouses(companyCode: string = "PRINTGOO", all: boole
   });
 }
 
+/** Tashkilotning yagona ombori (har bir tashkilotda bitta ombor bo'ladi). */
+export async function getCompanyWarehouse(exec: DbExec, companyId: string) {
+  const [row] = await exec
+    .select({ id: warehouses.id, name: warehouses.name })
+    .from(warehouses)
+    .where(eq(warehouses.companyId, companyId))
+    .orderBy(warehouses.createdAt)
+    .limit(1);
+  return row || null;
+}
+
 export async function upsertWarehouse(payload: any, companyCode: string = "PRINTGOO") {
   let targetCompanyId = payload.companyId;
 
@@ -116,7 +127,7 @@ export async function upsertWarehouse(payload: any, companyCode: string = "PRINT
     branchId: null,
     code: payload.code || `WH-${Date.now().toString().slice(-4)}`,
     name: payload.name || "Yangi Ombor",
-    type: payload.type || "raw_materials",
+    type: payload.type || "general",
     address: payload.address || null,
     zones: Number(payload.zones) || 1,
     capacity: payload.capacity || "100%",
@@ -2297,8 +2308,7 @@ export async function getFinishedGoods(companyCode: string = "PRINTGOO") {
       ? Math.max(0, Math.floor((Date.now() - new Date(fg.producedAt).getTime()) / 86400000))
       : 0;
     const location =
-      [fg.locationName, fg.locationShelf].filter(Boolean).join(" — ") ||
-      "Tayyor Mahsulot Ombori";
+      [fg.locationName, fg.locationShelf].filter(Boolean).join(" — ") || "Ombor";
 
     return {
       ...fg,
@@ -2997,10 +3007,12 @@ export async function handOverFinishedGoods(
       return updated;
     }
 
+    const warehouse = payload.locationName ? null : await getCompanyWarehouse(tx, companyId);
     const [created] = await tx
       .insert(warehouseFinishedGoods)
       .values({
         companyId,
+        ...(warehouse ? { warehouseId: warehouse.id } : {}),
         clientId: order.clientId || payload.clientId || null,
         customerName: order.customerName || payload.customerName || "Mijoz",
         workOrderId: payload.workOrderId,
@@ -3014,7 +3026,7 @@ export async function handOverFinishedGoods(
         status: "In Stock",
         allocationStatus: "Dedicated",
         receiptStatus: "PendingReceipt",
-        locationName: payload.locationName || "Tayyor mahsulotlar ombori",
+        locationName: payload.locationName || warehouse?.name || "Ombor",
         locationShelf: "FG-Staging",
         costPricePerUnit: unitCost.toString(),
         totalStockValue: "0",
@@ -3087,7 +3099,7 @@ export async function confirmFinishedGoodsReceipt(
     await applyStockBalanceDelta({
       exec: tx,
       companyId,
-      locationName: existing.locationName || "Tayyor mahsulotlar ombori",
+      locationName: existing.locationName || (await getCompanyWarehouse(tx, companyId))?.name || "Ombor",
       sku: existing.sku,
       name: existing.productName,
       category: "Finished Goods",
@@ -3146,7 +3158,7 @@ export async function getAvailableFinishedGoodsForShipment(companyCode: string =
         // Selling price of the order the goods were made for; 0 when there is none to take it from.
         unitPrice: saleUnitPriceOf(order),
         currency: order?.currency || "UZS",
-        location: [fg.locationName, fg.locationShelf].filter(Boolean).join(" — ") || "Tayyor Mahsulot Ombori",
+        location: [fg.locationName, fg.locationShelf].filter(Boolean).join(" — ") || "Ombor",
         allocationStatus: fg.allocationStatus,
         status: fg.status,
       };

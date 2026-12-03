@@ -148,9 +148,9 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
         (d.movementType === "ProductionReturn" || d.movementType === "CuttingReturn"
           ? d.to || d.toLocationName
           : d.from || d.fromLocationName) ||
-        // Buyurtmaga Sexdan beriladi, ortgani Sexga qaytadi; kesim qoldig'i xomashyo omboriga
+        // Buyurtmaga Sexdan beriladi, ortgani Sexga qaytadi; kesim qoldig'i omborga
         (d.movementType === "CuttingReturn"
-          ? warehousesList.find((w) => w.type === "raw_materials")?.name || warehousesList[0]?.name || ""
+          ? warehousesList[0]?.name || ""
           : SHOP_LOCATION),
       workOrderId: d.workOrderId || "",
       pressMachine: d.pressMachine || "",

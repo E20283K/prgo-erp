@@ -7,7 +7,6 @@ import { SpreadsheetImportDialog, type ImportPreviewColumn } from "./Spreadsheet
 import {
   buildFgTemplateCsv,
   buildFgTemplateXlsx,
-  pickFgWarehouses,
   validateFgRows,
   FG_UNIT_OPTIONS,
   type ParsedFgRow,
@@ -56,7 +55,7 @@ export function FgImportDialog({ open, onOpenChange }: FgImportDialogProps) {
   );
   const warehouses = useMemo(
     () =>
-      pickFgWarehouses<any>(warehousesList || [])
+      ((warehousesList || []) as any[])
         .filter((w: any) => w?.name)
         .map((w: any) => ({ name: String(w.name) })),
     [warehousesList]

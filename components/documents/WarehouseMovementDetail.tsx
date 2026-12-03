@@ -79,7 +79,7 @@ export interface WarehouseMovementDoc {
 }
 
 export const MOVEMENT_TYPE_LABELS: Record<string, string> = {
-  Transfer: "Omborlararo ko'chirish",
+  Transfer: "Ko'chirish",
   ProductionIssue: "Buyurtmaga sarf",
   WriteOff: "Spisaniye (Brak/Yaroqsiz)",
   CuttingReturn: "Qirqim qoldig'i (Otxod)",
@@ -337,7 +337,7 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
       return;
     }
     if (doc.from === doc.to) {
-      alert("Chiquvchi va qabul qiluvchi omborlar bir xil bo'lishi mumkin emas!");
+      alert("Qayerdan va qayerga bir xil bo'lishi mumkin emas!");
       return;
     }
     if (doc.items.length === 0) {
@@ -619,7 +619,7 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="Transfer" className="text-xs">Omborlararo ko'chirish</SelectItem>
+              <SelectItem value="Transfer" className="text-xs">Ko'chirish</SelectItem>
               <SelectItem value="WriteOff" className="text-xs">Spisaniye (Brak/Yaroqsiz)</SelectItem>
               <SelectItem value="CuttingReturn" className="text-xs">Qirqim qoldig'i (Otxod)</SelectItem>
             </SelectContent>

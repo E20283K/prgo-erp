@@ -772,7 +772,7 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
           dark = "#ec4899";
           light = "#be185d";
         } else if (mType === "Transfer") {
-          label = "Omborlararo ko'chirish";
+          label = "Ko'chirish";
           dark = "#a855f7";
           light = "#7e22ce";
         } else if (mType === "ProductionReturn") {

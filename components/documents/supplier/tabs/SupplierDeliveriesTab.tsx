@@ -142,7 +142,7 @@ export function SupplierDeliveriesTab({ supplier }: SupplierDeliveriesTabProps) 
       }
 
       if (column.id === "locationName") {
-        const loc = item.locationName || "Asosiy Xomashyo Ombori";
+        const loc = item.locationName || "Ombor";
         return {
           kind: GridCellKind.Text,
           data: loc,

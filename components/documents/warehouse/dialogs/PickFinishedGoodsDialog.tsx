@@ -165,7 +165,7 @@ export function PickFinishedGoodsDialog({
             </div>
             <div>
               <DialogTitle className="text-sm font-semibold text-foreground">
-                Tayyor Mahsulotlar Omboridan Tanlash (FG Stock)
+                Tayyor mahsulot tanlash
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
                 Qabul qiluvchi mijoz: <strong className="text-foreground">{buyerCustomer || "Tanlanmagan"}</strong>
