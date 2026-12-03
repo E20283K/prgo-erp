@@ -80,7 +80,6 @@ export function SupplierDeliveriesTab({ supplier }: SupplierDeliveriesTabProps) 
     { id: "idx", title: "№", width: 45, icon: GridColumnIcon.HeaderNumber },
     { id: "receiptNumber", title: "Kirim №", width: 130, icon: GridColumnIcon.HeaderReference },
     { id: "receiptDate", title: "Sana", width: 105, icon: GridColumnIcon.HeaderDate },
-    { id: "locationName", title: "Ombor / Sektor", width: 170, icon: GridColumnIcon.HeaderSingleValue },
     { id: "items", title: "Qabul qilingan materiallar / Spetsifikatsiya", width: 400, icon: GridColumnIcon.HeaderString },
     { id: "receivedBy", title: "Qabul qildi", width: 140, icon: GridColumnIcon.HeaderString },
     { id: "totalAmount", title: `Summasi (${curr})`, width: 155, icon: GridColumnIcon.HeaderNumber },
@@ -137,16 +136,6 @@ export function SupplierDeliveriesTab({ supplier }: SupplierDeliveriesTabProps) 
           kind: GridCellKind.Text,
           data: d,
           displayData: d,
-          allowOverlay: false,
-        };
-      }
-
-      if (column.id === "locationName") {
-        const loc = item.locationName || "Ombor";
-        return {
-          kind: GridCellKind.Text,
-          data: loc,
-          displayData: loc,
           allowOverlay: false,
         };
       }
