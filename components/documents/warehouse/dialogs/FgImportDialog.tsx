@@ -72,7 +72,7 @@ export function FgImportDialog({ open, onOpenChange }: FgImportDialogProps) {
       onOpenChange={onOpenChange}
       title="Tayyor mahsulot importi"
       templateName="tayyor_mahsulot_shablon"
-      buildXlsx={() => buildFgTemplateXlsx({ customers, warehouses })}
+      buildXlsx={() => buildFgTemplateXlsx({ customers })}
       buildCsv={buildFgTemplateCsv}
       validate={validate}
       previewColumns={PREVIEW_COLUMNS}

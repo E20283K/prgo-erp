@@ -8,7 +8,6 @@ import {
   buildTemplateXlsx,
   mapHeaders,
   matchOption,
-  norm,
   parseDate,
   parseNumber,
   type ImportColumnDef,
@@ -22,7 +21,6 @@ export type StockImportField =
   | "sku"
   | "name"
   | "category"
-  | "location"
   | "locationShelf"
   | "stockLevel"
   | "unit"
@@ -41,7 +39,6 @@ export const STOCK_IMPORT_COLUMNS: ImportColumnDef<StockImportField>[] = [
   { key: "sku", header: "SKU", width: 14, aliases: ["sku", "artikul", "kod", "code"] },
   { key: "name", header: "Nomi", required: true, width: 36, aliases: ["nomi", "nom", "name", "material", "material name", "mahsulot"] },
   { key: "category", header: "Kategoriya", required: true, width: 20, aliases: ["kategoriya", "category", "turi", "guruh"] },
-  { key: "location", header: "Ombor", width: 20, aliases: ["ombor", "location", "warehouse", "joylashuv"] },
   { key: "locationShelf", header: "Javon", width: 12, aliases: ["javon", "katak", "shelf", "bin", "locationshelf"] },
   { key: "stockLevel", header: "Miqdor", required: true, numeric: true, width: 12, aliases: ["miqdor", "qoldiq", "soni", "quantity", "qty", "stock", "stocklevel", "total stock"] },
   { key: "unit", header: "Birlik", required: true, width: 10, aliases: ["birlik", "unit", "ulchov", "o'lchov birligi"] },
@@ -108,7 +105,6 @@ export function validateRows(
   const { missingHeaders, getter } = mapHeaders(headerRow, STOCK_IMPORT_COLUMNS);
   if (missingHeaders.length > 0) return { rows: [], missingHeaders };
 
-  const whNames = new Map(ctx.warehouses.map((w) => [norm(w.name), w.name]));
   const seen = new Set<string>();
   const rows: ValidatedRow[] = [];
 
@@ -144,14 +140,6 @@ export function validateRows(
     const stockLevel = num("stockLevel", "Miqdor");
     if (!qtyRaw) errors.push("Miqdor bo'sh");
 
-    const locationRaw = get("location");
-    let location: string | undefined;
-    if (locationRaw) {
-      location = whNames.get(norm(locationRaw));
-      if (!location && ctx.warehouses.length > 0) errors.push(`Ombor topilmadi: ${locationRaw}`);
-      if (!location && ctx.warehouses.length === 0) location = locationRaw;
-    }
-
     const currencyRaw = get("currency").toUpperCase();
     let currency: "USD" | "UZS" | undefined;
     if (currencyRaw) {
@@ -164,13 +152,13 @@ export function validateRows(
     if (expiry === null) errors.push("Yaroqlilik muddati: sana formati YYYY-MM-DD yoki DD.MM.YYYY");
 
     const sku = get("sku") || undefined;
-    // Ombor ko'rsatilmasa serverda mavjud joylashuv olinadi — dublikatni shu bo'yicha aniqlaymiz
+    // Qoldiq tashkilotning yagona omboriga kiritiladi — dublikat shu ombor bo'yicha aniqlanadi
+    const location = ctx.warehouses[0]?.name || undefined;
     const existing = sku
       ? ctx.existingStock.find((s) => s.sku === sku && (!location || s.location === location))
       : undefined;
-    const effectiveLocation = location || existing?.location || ctx.warehouses[0]?.name || "";
     if (sku) {
-      const key = `${sku}@@${effectiveLocation}`;
+      const key = sku;
       if (seen.has(key)) errors.push("Faylda takroriy SKU");
       seen.add(key);
     }
@@ -205,21 +193,18 @@ export function validateRows(
   return { rows, missingHeaders: [] };
 }
 
-export function buildStockTemplateXlsx(warehouses: { name: string }[]): Promise<Blob> {
-  const whList = warehouses.length > 0 ? warehouses.map((w) => w.name) : ["Asosiy ombor"];
+export function buildStockTemplateXlsx(): Promise<Blob> {
   return buildTemplateXlsx({
     sheetName: "Qoldiq",
     columns: STOCK_IMPORT_COLUMNS,
     lists: [
       { key: "category", title: "Kategoriya", values: CATEGORY_OPTIONS.map((o) => o.label) },
       { key: "unit", title: "Birlik", values: UNIT_OPTIONS.map((o) => o.label) },
-      { key: "location", title: "Ombor", values: whList },
       { key: "currency", title: "Valyuta", values: ["USD", "UZS"] },
     ],
     sample: {
       name: "Mel qog'oz 300 g/m² 70x100",
       category: CATEGORY_OPTIONS[0].label,
-      location: whList[0],
       locationShelf: "A-01",
       stockLevel: 5000,
       unit: "varaq",

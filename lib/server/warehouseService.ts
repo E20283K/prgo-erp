@@ -434,12 +434,8 @@ export async function importStockBalances(
   for (const row of rows) {
     try {
       const sku = row.sku?.trim() || "";
-      let location = row.location?.trim() || "";
-      // Ombor ko'rsatilmasa: shu SKU'ning mavjud joylashuvi, aks holda korxonaning ombori
-      if (!location && sku) {
-        location = existingRows.find((r) => r.sku === sku)?.locationName || "";
-      }
-      if (!location) location = defaultWarehouse?.name || "Asosiy ombor";
+      // Qoldiq tashkilotning yagona omboriga kirim qilinadi
+      const location = row.location?.trim() || defaultWarehouse?.name || "Ombor";
 
       const existing = sku
         ? existingRows.find((r) => r.sku === sku && r.locationName === location)
@@ -2464,7 +2460,7 @@ export async function importFinishedGoodsOpening(
       const existing = sameSku.find((r) => r.workOrderId === workOrderId);
       if (!existing && sameSku.length > 0) throw new Error("SKU ishlab chiqarish zaxirasiga tegishli");
 
-      const locationName = row.locationName?.trim() || existing?.locationName || null;
+      const locationName = row.locationName?.trim() || existing?.locationName || companyWarehouses[0]?.name || null;
       const warehouse = locationName ? companyWarehouses.find((w) => w.name === locationName) : undefined;
       const unitCost =
         row.costPricePerUnit !== undefined && row.costPricePerUnit !== null

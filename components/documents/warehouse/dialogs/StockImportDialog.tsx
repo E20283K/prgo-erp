@@ -27,7 +27,6 @@ const PREVIEW_COLUMNS: ImportPreviewColumn<ParsedStockRow>[] = [
   { header: "SKU", className: "font-mono", render: (r) => r.data.sku || muted("Avto") },
   { header: "Nomi", render: (r) => r.data.name },
   { header: "Kategoriya", render: (r) => categoryLabel(r.data.category) },
-  { header: "Ombor", render: (r) => r.data.location || muted("—") },
   { header: "Miqdor", className: "font-mono text-right", render: (r) => r.data.stockLevel.toLocaleString() },
   { header: "Birlik", render: (r) => unitLabel(r.data.unit) },
 ];
@@ -57,7 +56,7 @@ export function StockImportDialog({ open, onOpenChange }: StockImportDialogProps
       onOpenChange={onOpenChange}
       title="Qoldiq importi"
       templateName="ombor_qoldiq_shablon"
-      buildXlsx={() => buildStockTemplateXlsx(warehouses)}
+      buildXlsx={buildStockTemplateXlsx}
       buildCsv={buildStockTemplateCsv}
       validate={validate}
       previewColumns={PREVIEW_COLUMNS}

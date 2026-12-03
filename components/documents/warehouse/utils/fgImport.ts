@@ -24,7 +24,6 @@ export type FgImportField =
   | "quantity"
   | "unit"
   | "costPricePerUnit"
-  | "locationName"
   | "locationShelf"
   | "batchNo"
   | "notes";
@@ -36,7 +35,6 @@ export const FG_IMPORT_COLUMNS: ImportColumnDef<FgImportField>[] = [
   { key: "quantity", header: "Miqdor", required: true, numeric: true, width: 12, aliases: ["miqdor", "qoldiq", "soni", "quantity", "qty", "stock"] },
   { key: "unit", header: "Birlik", width: 10, aliases: ["birlik", "unit", "o'lchov birligi"] },
   { key: "costPricePerUnit", header: "Tannarx", numeric: true, width: 12, aliases: ["tannarx", "narx", "tannarx (1 birlik)", "cost", "unit cost", "price"] },
-  { key: "locationName", header: "Ombor", width: 24, aliases: ["ombor", "location", "warehouse", "joylashuv"] },
   { key: "locationShelf", header: "Javon", width: 12, aliases: ["javon", "katak", "shelf", "bin"] },
   { key: "batchNo", header: "Partiya", width: 14, aliases: ["partiya", "batch", "batchno", "lot"] },
   { key: "notes", header: "Izoh", width: 28, aliases: ["izoh", "notes", "note", "comment"] },
@@ -82,7 +80,6 @@ export function validateFgRows(
   if (missingHeaders.length > 0) return { rows: [], missingHeaders };
 
   const customers = new Map(ctx.customers.filter((c) => c?.name).map((c) => [norm(c.name), c]));
-  const whNames = new Map(ctx.warehouses.map((w) => [norm(w.name), w.name]));
   const seen = new Set<string>();
   const rows: ValidatedFgRow[] = [];
 
@@ -113,13 +110,8 @@ export function validateFgRows(
     const unit = unitRaw ? matchOption(unitRaw, FG_UNIT_OPTIONS) : "pcs";
     if (!unit) errors.push(`Birlik noma'lum: ${unitRaw}`);
 
-    const locationRaw = get("locationName");
-    let locationName: string | undefined;
-    if (locationRaw) {
-      locationName = whNames.get(norm(locationRaw));
-      if (!locationName && ctx.warehouses.length > 0) errors.push(`Ombor topilmadi: ${locationRaw}`);
-      if (!locationName && ctx.warehouses.length === 0) locationName = locationRaw;
-    }
+    // Tashkilotning yagona ombori
+    const locationName = ctx.warehouses[0]?.name || undefined;
 
     const sku = get("sku") || undefined;
     let action: "create" | "update" = "create";
@@ -156,8 +148,7 @@ export function validateFgRows(
   return { rows, missingHeaders: [] };
 }
 
-export function buildFgTemplateXlsx(ctx: { customers: { name: string }[]; warehouses: { name: string }[] }): Promise<Blob> {
-  const whList = ctx.warehouses.length > 0 ? ctx.warehouses.map((w) => w.name) : ["Ombor"];
+export function buildFgTemplateXlsx(ctx: { customers: { name: string }[] }): Promise<Blob> {
   const customerList = Array.from(new Set(ctx.customers.map((c) => c.name).filter(Boolean)));
   return buildTemplateXlsx({
     sheetName: "Tayyor mahsulot",
@@ -166,7 +157,6 @@ export function buildFgTemplateXlsx(ctx: { customers: { name: string }[]; wareho
       // Mijoz ro'yxati faqat taklif: yangi mijoz nomini ham yozish mumkin
       { key: "customerName", title: "Mijoz", values: customerList, strict: false },
       { key: "unit", title: "Birlik", values: FG_UNIT_OPTIONS.map((o) => o.label) },
-      { key: "locationName", title: "Ombor", values: whList },
     ],
     sample: {
       customerName: customerList[0] || "Mijoz nomi",
@@ -174,7 +164,6 @@ export function buildFgTemplateXlsx(ctx: { customers: { name: string }[]; wareho
       quantity: 10000,
       unit: "dona",
       costPricePerUnit: 120,
-      locationName: whList[0],
       locationShelf: "A-01",
       notes: "Boshlang'ich qoldiq",
     },
