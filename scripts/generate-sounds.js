@@ -299,6 +299,159 @@ function synthSubtle(type) {
   return samples;
 }
 
+// ─── New Year: celesta / music-box bells + sleigh-bell shimmer ───────────────
+
+// Seeded PRNG so the generated files are byte-identical on every run
+function mulberry32(seed) {
+  return function () {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Celesta-like bell: a few slightly inharmonic partials, each decaying faster than the last
+function bell(freq, t, decay = 4.5) {
+  if (t < 0) return 0;
+  const attack = Math.min(1, t / 0.003);
+  const partials = [
+    [1.0, 1.0, decay],
+    [2.0, 0.32, decay * 1.7],
+    [3.01, 0.12, decay * 2.6],
+    [4.17, 0.07, decay * 3.4],
+  ];
+  let s = 0;
+  for (const [mult, amp, d] of partials) {
+    s += amp * Math.sin(2 * Math.PI * freq * mult * t) * Math.exp(-t * d);
+  }
+  return s * attack;
+}
+
+// Sleigh-bell shake: tiny metallic jingles (high sines + band of noise) with very fast decay
+function makeSleigh(seed) {
+  const rnd = mulberry32(seed);
+  const jingles = [];
+  return {
+    shake(start, count = 5, spread = 0.035) {
+      for (let k = 0; k < count; k++) {
+        jingles.push({
+          at: start + rnd() * spread,
+          f: 3800 + rnd() * 3600,
+          amp: 0.5 + rnd() * 0.5,
+        });
+      }
+    },
+    sample(t, noise) {
+      let s = 0;
+      for (const j of jingles) {
+        const dt = t - j.at;
+        if (dt < 0 || dt > 0.12) continue;
+        const env = Math.exp(-dt * 45);
+        s += j.amp * env * (0.7 * Math.sin(2 * Math.PI * j.f * dt) +
+          0.4 * Math.sin(2 * Math.PI * j.f * 1.48 * dt) +
+          0.35 * noise);
+      }
+      return s;
+    },
+  };
+}
+
+function normalize(samples, peak = 0.7) {
+  let max = 0;
+  for (const v of samples) max = Math.max(max, Math.abs(v));
+  if (max === 0) return samples;
+  const k = peak / max;
+  for (let i = 0; i < samples.length; i++) samples[i] *= k;
+  // short fade-out to avoid a click at the end
+  const fade = Math.floor(SAMPLE_RATE * 0.02);
+  for (let i = 0; i < fade; i++) samples[samples.length - 1 - i] *= i / fade;
+  return samples;
+}
+
+function renderNewYear(duration, notes, shakes, sleighGain, seed) {
+  const n = Math.floor(SAMPLE_RATE * duration);
+  const samples = new Float32Array(n);
+  const sleigh = makeSleigh(seed);
+  for (const [at, count] of shakes) sleigh.shake(at, count);
+  const rnd = mulberry32(seed * 7 + 1);
+  let hp = 0;
+  let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SAMPLE_RATE;
+    // crude high-pass on white noise keeps the jingle airy instead of hissy-low
+    const white = rnd() * 2 - 1;
+    hp = 0.85 * (hp + white - prev);
+    prev = white;
+    let s = 0;
+    for (const [at, freq, amp, decay] of notes) s += amp * bell(freq, t - at, decay);
+    s += sleighGain * sleigh.sample(t, hp);
+    samples[i] = s;
+  }
+  return normalize(samples);
+}
+
+function synthNewYear(type) {
+  // [startSec, freqHz, amp, decay]
+  if (type === "success") {
+    // Rising music-box arpeggio G5-C6-E6-G6 with a sleigh-bell shake
+    return renderNewYear(
+      0.85,
+      [
+        [0.0, 783.99, 0.8, 5],
+        [0.075, 1046.5, 0.8, 5],
+        [0.15, 1318.51, 0.85, 4.5],
+        [0.225, 1567.98, 1.0, 3.8],
+      ],
+      [[0.0, 6], [0.15, 5], [0.225, 7]],
+      0.12,
+      2026
+    );
+  }
+
+  if (type === "error") {
+    // Low, soft minor bell pair — clearly "not ok" but still festive
+    return renderNewYear(
+      0.6,
+      [
+        [0.0, 440.0, 0.9, 6.5],
+        [0.0, 523.25, 0.55, 6.5],
+        [0.12, 349.23, 1.0, 6],
+      ],
+      [],
+      0,
+      31
+    );
+  }
+
+  if (type === "warning") {
+    // Two-note descending bell A5 -> F5 with a light jingle
+    return renderNewYear(
+      0.5,
+      [
+        [0.0, 880.0, 0.85, 7],
+        [0.11, 698.46, 1.0, 6.5],
+      ],
+      [[0.0, 3]],
+      0.07,
+      12
+    );
+  }
+
+  // Info: short E6 -> G6 twinkle with a single jingle
+  return renderNewYear(
+    0.5,
+    [
+      [0.0, 1318.51, 0.8, 7],
+      [0.085, 1567.98, 1.0, 6.5],
+    ],
+    [[0.085, 4]],
+    0.09,
+    1
+  );
+}
+
 // ─── Directory generation ─────────────────────────────────────────────────────
 
 const BASE_DIR = path.resolve(__dirname, "../public/sounds");
@@ -307,6 +460,7 @@ const THEMES = [
   { name: "chime", synth: synthChime },
   { name: "pop", synth: synthPop },
   { name: "subtle", synth: synthSubtle },
+  { name: "newyear", synth: synthNewYear },
 ];
 const TYPES = ["success", "error", "warning", "info"];
 

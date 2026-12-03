@@ -2,7 +2,7 @@
  * Audio service for Toast notification sound playback with caching and error safety.
  */
 
-export type ToastSoundTheme = "applepay" | "modern" | "chime" | "pop" | "subtle";
+export type ToastSoundTheme = "applepay" | "modern" | "chime" | "pop" | "subtle" | "newyear";
 export type ToastSoundType = "success" | "error" | "warning" | "info" | "loading" | "danger";
 
 export interface ToastSoundConfig {
@@ -43,6 +43,11 @@ export const SOUND_THEMES: ToastSoundThemeInfo[] = [
     id: "subtle",
     name: "Sokin minimal (Subtle)",
     description: "Ish muhitini chalg'itmaydigan o'ta sokin mikro-chertishlar",
+  },
+  {
+    id: "newyear",
+    name: "Yangi yil",
+    description: "Musiqa qutisi qo'ng'iroqchalari va chana jiringlashi",
   },
 ];
 
