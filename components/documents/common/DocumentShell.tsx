@@ -389,18 +389,23 @@ export function DocumentSidebar({
 export function SidebarSummaryCard({
   icon: Icon,
   avatar,
+  media,
   title,
   subtitle,
   children,
 }: {
   icon?: LucideIcon;
   avatar?: React.ReactNode;
+  /** Full-width block above the title (e.g. a document photo) */
+  media?: React.ReactNode;
   title: string;
   subtitle: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
+  const hasRows = React.Children.toArray(children).length > 0;
   return (
     <div className="rounded-lg border border-border bg-muted/40 p-2.5 space-y-2">
+      {media}
       <div className="flex items-start gap-2">
         {avatar ? (
           <div className="shrink-0">{avatar}</div>
@@ -416,9 +421,11 @@ export function SidebarSummaryCard({
           <div className="mt-0.5 text-[10px] text-muted-foreground truncate">{subtitle}</div>
         </div>
       </div>
-      <div className="rounded-md border border-border bg-background px-2 py-1.5 divide-y divide-border/60">
-        {children}
-      </div>
+      {hasRows && (
+        <div className="rounded-md border border-border bg-background px-2 py-1.5 divide-y divide-border/60">
+          {children}
+        </div>
+      )}
     </div>
   );
 }

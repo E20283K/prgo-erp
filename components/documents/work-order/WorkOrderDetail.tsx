@@ -13,7 +13,6 @@ import {
   Check,
   Receipt,
   DollarSign,
-  Building2,
   Calendar,
   AlertTriangle,
   Cpu,
@@ -72,7 +71,7 @@ import {
   InfoRow,
   formatMoney,
 } from "../common/DocumentShell";
-import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { ProofPhotoBlock } from "./ProofPhotoBlock";
 import { useWorkspaceStore, DocumentTab } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
 import { useLookupStore } from "@/store/lookupStore";
@@ -101,7 +100,7 @@ import {
   type WorkOrderDepartment,
 } from "./types";
 import { EXAMPLE_ATTACHMENTS } from "@/components/file-viewer/file-utils";
-import { OverviewTab, getDisplayImageUrl } from "./tabs/OverviewTab";
+import { OverviewTab } from "./tabs/OverviewTab";
 import { SpecificationsTab } from "./tabs/SpecificationsTab";
 import { MaterialsTab } from "./tabs/MaterialsTab";
 import { OperationsTab } from "./tabs/OperationsTab";
@@ -1719,7 +1718,6 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
     time: "15:30",
   });
 
-  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isPackagingOpen, setIsPackagingOpen] = useState(false);
   const [isTelegramOrdersModalOpen, setIsTelegramOrdersModalOpen] = useState(false);
   const [isLabelPrintOpen, setIsLabelPrintOpen] = useState(false);
@@ -2195,19 +2193,6 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
     () => currentRecipeMaterials.some((m) => m.req > m.stock),
     [currentRecipeMaterials]
   );
-
-  const deadlineCountdown = useMemo(() => {
-    if (!formData.deadline) return null;
-    try {
-      const target = new Date(formData.deadline).getTime();
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const diffDays = Math.ceil((target - today.getTime()) / (1000 * 60 * 60 * 24));
-      return isNaN(diffDays) ? null : diffDays;
-    } catch {
-      return null;
-    }
-  }, [formData.deadline]);
 
   const selectedOp = useMemo(() => {
     return operations.find((op) => op.id === selectedTimelineOpId) || operations[0] || {
@@ -3793,7 +3778,17 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
             onSelect={(id) => setLevel3Tab(tab.id, id)}
             summary={
               <SidebarSummaryCard
-                icon={Building2}
+                media={
+                  <ProofPhotoBlock
+                    formData={{ ...formData, skuArtworks }}
+                    handleFieldChange={handleFieldChange}
+                    setOrderAttachments={setOrderAttachments}
+                    onMarkUnsaved={() => setTabUnsaved(tab.id, true)}
+                    isOperator={isOperator}
+                    docNo={data?.docNo || tab.id}
+                    tOrder={tOrder}
+                  />
+                }
                 title={formData.customer}
                 subtitle={formData.product}
               >
@@ -3846,102 +3841,9 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
                   </div>
                 )}
 
-                {/* 1. Adad (va Namuna bo'lsa sinov adadi) */}
-                <InfoRow label={tShell("quantity")}>
-                  <div className="flex flex-col items-end">
-                    <span className="font-mono font-bold text-foreground">
-                      {formData.quantity.toLocaleString()} {formData.unit}
-                    </span>
-                    {formData.orderType === "Sample" && (
-                      <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
-                        ({tOrder("sampleLabel")}: {sampleData.sampleQty} {formData.unit || tOrder("pcsUnit")})
-                      </span>
-                    )}
-                  </div>
-                </InfoRow>
-
-                {/* 1.1 Jami Summa (faqat menejer/rahbarlar uchun, read-only) */}
-                {!isOperator && (
-                  <InfoRow label={tOrder("totalAmount")}>
-                    <div className="flex flex-col items-end text-right">
-                      <span className="font-mono font-bold text-foreground">
-                        {formatMoney(formData.priceTotal, formData.currency, 0)}
-                      </span>
-                      <span className="font-mono text-[10px] text-muted-foreground">
-                        ~{formatMoney(
-                          (formData.currency || "UZS").toUpperCase() === "USD"
-                            ? formData.priceTotal * (formData.exchangeRate || 12850)
-                            : ((formData.exchangeRate || 12850) > 0 ? formData.priceTotal / (formData.exchangeRate || 12850) : 0),
-                          (formData.currency || "UZS").toUpperCase() === "USD" ? "UZS" : "USD",
-                          0
-                        )}
-                        {" · "}
-                        {(formData.exchangeRate || 12850).toLocaleString()}
-                      </span>
-                    </div>
-                  </InfoRow>
-                )}
-
-                {/* 2. Qog'oz / Xomashyo */}
-                <InfoRow label={tOrder("paperLabel")} title={formData.paperStock}>
-                  <span className="truncate max-w-[125px] font-medium text-foreground" title={formData.paperStock}>
-                    {formData.paperStock || tOrder("notSpecified")}
-                  </span>
-                </InfoRow>
-
-                {/* 3. Ranglilik (CMYK / Pantones) */}
-                <InfoRow label={tOrder("colorsLabel")}>
-                  <span className="font-mono font-medium text-foreground">
-                    {formData.colorsConfig || "—"}
-                  </span>
-                </InfoRow>
-
-                {/* 5. Muddat va Qolgan kunlar */}
-                <InfoRow label={tShell("deadline")}>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-foreground">{formData.deadline}</span>
-                    {deadlineCountdown !== null && (
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "text-[9px] px-1 py-0 h-4 font-mono font-medium",
-                          deadlineCountdown < 0
-                            ? "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30"
-                            : deadlineCountdown <= 2
-                            ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                            : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-                        )}
-                      >
-                        {deadlineCountdown < 0
-                          ? tOrder("overdue")
-                          : deadlineCountdown === 0
-                          ? tOrder("today")
-                          : tOrder("daysRemaining", { count: deadlineCountdown })}
-                      </Badge>
-                    )}
-                  </div>
-                </InfoRow>
-
-                {/* 6. Holat / Bosqich */}
-                <InfoRow label={tOrder("stageLabel")}>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "text-[10px] px-1.5 py-0 font-medium",
-                      formData.stage === "In Production"
-                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
-                        : formData.stage === "Completed"
-                          ? "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30"
-                          : "bg-muted text-muted-foreground"
-                    )}
-                  >
-                    {formData.stage || "Queue"}
-                  </Badge>
-                </InfoRow>
-
                 {/* 7. Xomashyo yetishmasligi (BOM shortage alert) */}
                 {hasShortage && (
-                  <div className="flex items-center gap-1 pt-1.5 border-t border-border/50 text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
+                  <div className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
                     <span className="truncate">{tShell("materialShortage")}</span>
                   </div>
@@ -4032,7 +3934,6 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
                 onSampleChange={handleSampleChange}
                 onApproveAndReleaseMassRun={handleApproveSampleAndRelease}
                 onRejectSample={handleRejectSample}
-                onOpenLightbox={() => setIsLightboxOpen(true)}
                 onOpenTab={openTab}
                 onSwitchTab={(target) => setLevel3Tab(tab.id, target)}
                 onMarkUnsaved={() => setTabUnsaved(tab.id, true)}
@@ -4789,18 +4690,6 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
           }
           boxes={formData.packagingData?.boxes ?? NO_BOXES}
           totalBoxes={formData.packagingData?.totalBoxes || 0}
-        />
-      )}
-
-      {/* Lightbox for Sample Proof */}
-      {isLightboxOpen && (
-        <ImageLightbox
-          isOpen={isLightboxOpen}
-          onClose={() => setIsLightboxOpen(false)}
-          src={getDisplayImageUrl(formData.photoUrl)}
-          alt={formData.product || "Sample Proof"}
-          title={`${tab.documentData?.docNo || tab.id}: Sample Proof`}
-          subtitle={`${formData.product} • ${formData.customer} (${formData.department})`}
         />
       )}
 
