@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useEffect, useMemo } from "react";
-import { computeMaterialDeficits } from "@/lib/deficits";
+import type { MaterialDeficitRow } from "@/lib/deficits";
 import { 
   DataEditor, 
   GridCell, 
@@ -166,17 +166,13 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     updateWarehouseShipmentStatus,
     deliveryActs,
     openTab,
-    productionQueue,
-    loadProductionQueue,
-    isProductionQueueLoading,
-    isWarehouseStockLoading,
     pendingFinishedGoodsReceipts,
     loadPendingFinishedGoods,
     dispatchManifests,
     loadDispatchManifests,
     activeCompanyId,
   } = useWorkspaceStore(
-    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, warehouseShipments: s.warehouseShipments, warehouseStock: s.warehouseStock, warehouseMovements: s.warehouseMovements, warehouseReceipts: s.warehouseReceipts, warehousesList: s.warehousesList, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync, finishedGoods: s.finishedGoods, inventoryCounts: s.inventoryCounts, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, loadWarehouseStock: s.loadWarehouseStock, loadWarehouseMovements: s.loadWarehouseMovements, loadWarehouseReceipts: s.loadWarehouseReceipts, loadWarehouseShipments: s.loadWarehouseShipments, loadWarehouses: s.loadWarehouses, loadFinishedGoods: s.loadFinishedGoods, loadInventoryCounts: s.loadInventoryCounts, upsertWarehouseStockAsync: s.upsertWarehouseStockAsync, upsertWarehouseMovementAsync: s.upsertWarehouseMovementAsync, upsertWarehouseReceiptAsync: s.upsertWarehouseReceiptAsync, upsertWarehouseShipmentAsync: s.upsertWarehouseShipmentAsync, upsertWarehouseAsync: s.upsertWarehouseAsync, upsertFinishedGoodAsync: s.upsertFinishedGoodAsync, upsertInventoryCountAsync: s.upsertInventoryCountAsync, upsertWarehouseStock: s.upsertWarehouseStock, addWarehouseShipment: s.addWarehouseShipment, updateWarehouseShipmentStatus: s.updateWarehouseShipmentStatus, deliveryActs: s.deliveryActs, openTab: s.openTab, productionQueue: s.productionQueue, loadProductionQueue: s.loadProductionQueue, isProductionQueueLoading: s.isProductionQueueLoading, isWarehouseStockLoading: s.isWarehouseStockLoading, pendingFinishedGoodsReceipts: s.pendingFinishedGoodsReceipts, loadPendingFinishedGoods: s.loadPendingFinishedGoods, dispatchManifests: s.dispatchManifests, loadDispatchManifests: s.loadDispatchManifests, activeCompanyId: s.activeCompanyId }))
+    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, warehouseShipments: s.warehouseShipments, warehouseStock: s.warehouseStock, warehouseMovements: s.warehouseMovements, warehouseReceipts: s.warehouseReceipts, warehousesList: s.warehousesList, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync, finishedGoods: s.finishedGoods, inventoryCounts: s.inventoryCounts, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, loadWarehouseStock: s.loadWarehouseStock, loadWarehouseMovements: s.loadWarehouseMovements, loadWarehouseReceipts: s.loadWarehouseReceipts, loadWarehouseShipments: s.loadWarehouseShipments, loadWarehouses: s.loadWarehouses, loadFinishedGoods: s.loadFinishedGoods, loadInventoryCounts: s.loadInventoryCounts, upsertWarehouseStockAsync: s.upsertWarehouseStockAsync, upsertWarehouseMovementAsync: s.upsertWarehouseMovementAsync, upsertWarehouseReceiptAsync: s.upsertWarehouseReceiptAsync, upsertWarehouseShipmentAsync: s.upsertWarehouseShipmentAsync, upsertWarehouseAsync: s.upsertWarehouseAsync, upsertFinishedGoodAsync: s.upsertFinishedGoodAsync, upsertInventoryCountAsync: s.upsertInventoryCountAsync, upsertWarehouseStock: s.upsertWarehouseStock, addWarehouseShipment: s.addWarehouseShipment, updateWarehouseShipmentStatus: s.updateWarehouseShipmentStatus, deliveryActs: s.deliveryActs, openTab: s.openTab, pendingFinishedGoodsReceipts: s.pendingFinishedGoodsReceipts, loadPendingFinishedGoods: s.loadPendingFinishedGoods, dispatchManifests: s.dispatchManifests, loadDispatchManifests: s.loadDispatchManifests, activeCompanyId: s.activeCompanyId }))
   );
   const isDark = theme === "dark";
 
@@ -854,6 +850,27 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     return cols;
   }, [type, shipmentViewTab]);
 
+  // Ehtiyoj serverda hisoblanadi: to'liq buyurtmalar ro'yxati (voqealar, fayllar) brauzerga yuklanmaydi
+  const [materialDeficits, setMaterialDeficits] = useState<MaterialDeficitRow[]>([]);
+  const [isDeficitsLoading, setIsDeficitsLoading] = useState(false);
+  useEffect(() => {
+    if (type !== 'requirements') return;
+    let cancelled = false;
+    setIsDeficitsLoading(true);
+    fetch("/api/v1/warehouse/requirements?company=PRINTGOO")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled && json?.success && Array.isArray(json.data)) setMaterialDeficits(json.data);
+      })
+      .catch((e) => console.error("Failed to load material requirements:", e))
+      .finally(() => {
+        if (!cancelled) setIsDeficitsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [type, activeCompanyId]);
+
   // 1. Data Fetching Effect: ONLY runs when 'type' changes or on mount (NEVER loops)
   useEffect(() => {
     loadWarehouses();
@@ -866,10 +883,6 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
       loadCarriers();
       if (loadCrmCustomers) loadCrmCustomers();
     } else if (type === 'stock-balance') {
-      loadWarehouseStock();
-    } else if (type === 'requirements') {
-      // Ehtiyoj buyurtmalar BOM'i va ombor qoldig'idan hisoblanadi — ikkalasi har ochilganda yangilanadi
-      loadProductionQueue();
       loadWarehouseStock();
     } else if (type === 'movements' || type === 'production-issue' || type === 'write-offs') {
       loadWarehouseMovements();
@@ -886,7 +899,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
   // 2. Data Synchronization Effect: ONLY copies store data into rowsData without calling any fetch
   useEffect(() => {
     if (type === 'requirements') {
-      setRowsData(computeMaterialDeficits(productionQueue, warehouseStock));
+      setRowsData(materialDeficits);
     } else if (type === 'finished-goods') {
       setRowsData(finishedGoods);
     } else if (type === 'shipments' || type === 'manifests') {
@@ -936,7 +949,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     }
   }, [
     type,
-    productionQueue,
+    materialDeficits,
     finishedGoods,
     warehouseShipments,
     warehouseStock,
@@ -2022,7 +2035,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
 
           {/* Grid */}
           <div className="flex-1 w-full h-full relative" id="warehouse-grid-root" {...imageHover.containerProps}>
-            {type === 'requirements' && filteredRows.length === 0 && (isProductionQueueLoading || isWarehouseStockLoading) && (
+            {type === 'requirements' && filteredRows.length === 0 && isDeficitsLoading && (
               <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-background/60 text-xs text-muted-foreground pointer-events-none">
                 <Loader2 className="size-3.5 animate-spin" />
                 Yuklanmoqda

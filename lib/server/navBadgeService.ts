@@ -13,6 +13,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { getCompanyIdByCode } from "./crmService";
 import { getWorkOrders } from "./workOrderService";
 import { getStockBalances, getWarehouseMovements } from "./warehouseService";
+import { getMaterialDemandOrders } from "./materialRequirementsService";
 import { computeMaterialDeficits, computeToolingDeficits } from "@/lib/deficits";
 
 /** modul -> sidebar bandi -> hal qilinishi kerak bo'lgan yozuvlar soni */
@@ -49,8 +50,9 @@ async function productionBadges(queue: Queue, companyId: string) {
   };
 }
 
-async function warehouseBadges(queue: Queue, companyCode: string, companyId: string) {
-  const [stock, movements, receipts, shipments, pendingFg, inventory, manifests] = await Promise.all([
+async function warehouseBadges(companyCode: string, companyId: string) {
+  const [demand, stock, movements, receipts, shipments, pendingFg, inventory, manifests] = await Promise.all([
+    getMaterialDemandOrders(companyCode),
     getStockBalances(companyCode),
     getWarehouseMovements(companyCode),
     countWhere(
@@ -86,7 +88,7 @@ async function warehouseBadges(queue: Queue, companyCode: string, companyId: str
 
   const openMovements = movements.filter((m) => OPEN_MOVEMENT.has(m.status));
   return {
-    requirements: computeMaterialDeficits(queue, stock as any).length,
+    requirements: computeMaterialDeficits(demand, stock as any).length,
     "finished-goods": pendingFg,
     receipts,
     shipments,
@@ -120,7 +122,8 @@ export async function getNavBadges(
 ): Promise<NavBadgeCounts> {
   if (!NAV_BADGE_MODULES.some((m) => allowed[m])) return {};
 
-  const needsQueue = allowed.production || allowed.warehouse;
+  // Tooling deficits read whole orders; the warehouse counter loads only open orders' materials
+  const needsQueue = allowed.production;
   const [companyId, queue] = await Promise.all([
     getCompanyIdByCode(companyCode),
     needsQueue ? getWorkOrders(companyCode, { excludeCompleted: true }) : Promise.resolve([] as Queue),
@@ -128,7 +131,7 @@ export async function getNavBadges(
 
   const [production, warehouse, crm, finance] = await Promise.all([
     allowed.production ? productionBadges(queue, companyId) : null,
-    allowed.warehouse ? warehouseBadges(queue, companyCode, companyId) : null,
+    allowed.warehouse ? warehouseBadges(companyCode, companyId) : null,
     allowed.crm ? crmBadges(companyId) : null,
     allowed.finance ? financeBadges(companyId) : null,
   ]);
