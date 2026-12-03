@@ -339,7 +339,6 @@ export function WarehouseMovementDialog({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Transfer" className="text-xs">Tokchalararo / Omborlararo ko'chirish</SelectItem>
-                    <SelectItem value="ProductionIssue" className="text-xs">Sexga sarf (Ishlab chiqarishga berish)</SelectItem>
                     <SelectItem value="WriteOff" className="text-xs">Spisaniye (Yaroqsiz/Brakka chiqarish)</SelectItem>
                     <SelectItem value="CuttingReturn" className="text-xs">Qirqim qoldig'i (Otxod qaytarish)</SelectItem>
                   </SelectContent>

@@ -217,8 +217,8 @@ export async function getNextMaterialSku(
 
 /**
  * Ombor Harakatlari (Sexga berish, qaytish, brak, siljitish) uchun rasmiy tartib raqami:
- * - ISS-26-XXXX (Sexga xomashyo berish)
- * - RET-26-XXXX (Sexdan xomashyo qaytishi)
+ * - ISS-26-XXXX (Buyurtmaga berish — sarf)
+ * - RET-26-XXXX (Buyurtmadan qaytish)
  * - WOF-26-XXXX (Hisobdan chiqarish / Brak)
  * - MOV-26-XXXX (Ichki omborlararo ko'chirish)
  */

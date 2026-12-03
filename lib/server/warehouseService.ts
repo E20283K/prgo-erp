@@ -1716,6 +1716,13 @@ export async function upsertWarehouseMovement(
     if (isOutgoing && !values.fromLocationName) throw new Error("Chiqim qilinadigan ombor tanlanmagan.");
     if (isIncoming && !values.toLocationName) throw new Error("Qabul qiluvchi ombor tanlanmagan.");
   }
+  // Buyurtmaga berish — sarf: qog'oz hisobdan chiqadi. Sexga olib chiqish faqat ko'chirish (Transfer) orqali.
+  if (movementType === "ProductionIssue" && status === "Completed") {
+    if (isShopLocation(values.toLocationName)) {
+      throw new Error("Sexga olib chiqish uchun ko'chirish hujjatidan foydalaning. Buyurtmaga berish — bu sarf.");
+    }
+    if (!values.workOrderId) throw new Error("Buyurtmaga berish uchun buyurtmani tanlash shart.");
+  }
   if (movementType === "Cutting" && status === "Completed" && !values.fromLocationName) {
     throw new Error("Rezka qilinadigan joy (ombor yoki Sex) tanlanmagan.");
   }

@@ -80,7 +80,7 @@ export interface WarehouseMovementDoc {
 
 export const MOVEMENT_TYPE_LABELS: Record<string, string> = {
   Transfer: "Omborlararo ko'chirish",
-  ProductionIssue: "Sexga sarf (Ishlab chiqarish)",
+  ProductionIssue: "Buyurtmaga sarf",
   WriteOff: "Spisaniye (Brak/Yaroqsiz)",
   CuttingReturn: "Qirqim qoldig'i (Otxod)",
   Cutting: "Rezka",
@@ -620,7 +620,6 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="Transfer" className="text-xs">Omborlararo ko'chirish</SelectItem>
-              <SelectItem value="ProductionIssue" className="text-xs">Sexga sarf (Ishlab chiqarish)</SelectItem>
               <SelectItem value="WriteOff" className="text-xs">Spisaniye (Brak/Yaroqsiz)</SelectItem>
               <SelectItem value="CuttingReturn" className="text-xs">Qirqim qoldig'i (Otxod)</SelectItem>
             </SelectContent>

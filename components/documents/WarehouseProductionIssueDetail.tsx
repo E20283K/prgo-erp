@@ -57,6 +57,7 @@ import {
 } from "lucide-react";
 import { WarehouseSelect } from "@/components/common/WarehouseSelect";
 import { FieldCombobox, type ComboboxOption } from "@/components/ui/field-combobox";
+import { SHOP_LOCATION } from "@/lib/shopFloor";
 
 const DataEditor = dynamic(
   () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
@@ -66,9 +67,9 @@ const DataEditor = dynamic(
 export type IssueOperationType = "ProductionIssue" | "ProductionReturn" | "CuttingReturn";
 
 export const OPERATION_TYPE_LABELS: Record<IssueOperationType, string> = {
-  ProductionIssue: "Sexga xomashyo berish (Talabnoma)",
-  ProductionReturn: "Sexdan xomashyo qaytarish (Ortiqcha va qoldiq material)",
-  CuttingReturn: "Delovoy otxod (Kesim qoldig'i) qaytarish",
+  ProductionIssue: "Buyurtmaga berish",
+  ProductionReturn: "Buyurtmadan qaytarish",
+  CuttingReturn: "Kesim qoldig'i",
 };
 
 export interface ProductionIssueDoc {
@@ -147,10 +148,10 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
         (d.movementType === "ProductionReturn" || d.movementType === "CuttingReturn"
           ? d.to || d.toLocationName
           : d.from || d.fromLocationName) ||
-        // Sexga xomashyo beriladi — standart ombor xomashyo ombori
-        warehousesList.find((w) => w.type === "raw_materials")?.name ||
-        warehousesList[0]?.name ||
-        "",
+        // Buyurtmaga Sexdan beriladi, ortgani Sexga qaytadi; kesim qoldig'i xomashyo omboriga
+        (d.movementType === "CuttingReturn"
+          ? warehousesList.find((w) => w.type === "raw_materials")?.name || warehousesList[0]?.name || ""
+          : SHOP_LOCATION),
       workOrderId: d.workOrderId || "",
       pressMachine: d.pressMachine || "",
       operator: d.operator || employees[0]?.fullName || "",
@@ -462,8 +463,8 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
       ...doc,
       movementNumber: isDraft ? "" : doc.id,
       movementType: doc.operationType,
-      from: doc.operationType === "ProductionIssue" ? doc.warehouse : (doc.pressMachine || "Sex"),
-      to: doc.operationType === "ProductionIssue" ? (doc.pressMachine || "Sex") : doc.warehouse,
+      from: doc.operationType === "ProductionIssue" ? doc.warehouse : (doc.pressMachine || "Pechat"),
+      to: doc.operationType === "ProductionIssue" ? (doc.pressMachine || "Pechat") : doc.warehouse,
       status: "Pending",
       quantity: doc.items.reduce((acc, i) => acc + (Number(i.quantity) || 0), 0),
       material: doc.items.map((i) => i.name).join(", ") || "Material",
@@ -476,7 +477,7 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
 
     setDoc((prev) => ({ ...prev, id: realId }));
     if (realId !== doc.id) {
-      replaceTabId(tab.id, realId, `${realId}: ${doc.operationType === "ProductionIssue" ? "Sexga berish" : "Sexdan qaytarish"}`, { ...doc, id: realId });
+      replaceTabId(tab.id, realId, `${realId}: ${OPERATION_TYPE_LABELS[doc.operationType]}`, { ...doc, id: realId });
     }
     setTabUnsaved(tab.id, false);
     addNotification({
@@ -508,8 +509,8 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
       alert("Har bir qatorda miqdor 0 dan katta bo'lishi shart!");
       return;
     }
-    if (doc.operationType === "ProductionReturn" && !doc.workOrderId) {
-      alert("Sexdan qaytarish uchun buyurtmani tanlash shart!");
+    if (doc.operationType !== "CuttingReturn" && !doc.workOrderId) {
+      alert("Buyurtmani tanlash shart!");
       return;
     }
 
@@ -518,8 +519,8 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
       ...doc,
       movementNumber: isDraft ? "" : doc.id,
       movementType: doc.operationType,
-      from: isIssue ? doc.warehouse : (doc.pressMachine || "Sex"),
-      to: isIssue ? (doc.pressMachine || "Sex") : doc.warehouse,
+      from: isIssue ? doc.warehouse : (doc.pressMachine || "Pechat"),
+      to: isIssue ? (doc.pressMachine || "Pechat") : doc.warehouse,
       status: "Completed",
       quantity: doc.items.reduce((acc, i) => acc + (Number(i.quantity) || 0), 0),
       material: doc.items.map((i) => i.name).join(", ") || "Material",
@@ -534,13 +535,13 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
     if (isIssue && doc.workOrderId) {
       toggleReadinessCheck(doc.workOrderId, "paperReady", {
         verifiedBy: doc.operator || "Omborchi",
-        note: `${realId} orqali xomashyo sexga berildi`,
+        note: `${realId} orqali xomashyo buyurtmaga berildi`,
         forceStatus: "ready",
       });
     }
 
     setDoc((prev) => ({ ...prev, id: realId, status: "Completed" }));
-    replaceTabId(tab.id, realId, `${realId}: ${isIssue ? "Sexga berildi" : "Sexdan qaytdi"}`, {
+    replaceTabId(tab.id, realId, `${realId}: ${OPERATION_TYPE_LABELS[doc.operationType]}`, {
       ...doc,
       id: realId,
       status: "Completed",
@@ -548,7 +549,7 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
     setTabUnsaved(tab.id, false);
 
     addNotification({
-      title: `${isIssue ? "Sexga berish" : "Sexdan qaytarish"} tasdiqlandi: ${realId}`,
+      title: `${OPERATION_TYPE_LABELS[doc.operationType]} tasdiqlandi: ${realId}`,
       description: `${doc.items.length} ta xomashyo muvaffaqiyatli hisobdan o'tkazildi.`,
       severity: "success",
     });
@@ -676,10 +677,8 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
             <div className="flex items-center gap-2">
               <span className="font-semibold text-xs text-foreground truncate">
                 {isDraft
-                  ? doc.operationType === "ProductionIssue"
-                    ? "Yangi: Sexga xomashyo berish"
-                    : "Yangi: Sexdan xomashyo qaytarish"
-                  : `${doc.id}: ${doc.operationType === "ProductionIssue" ? "Sexga berish" : "Sexdan qaytarish"}`}
+                  ? `Yangi: ${OPERATION_TYPE_LABELS[doc.operationType]}`
+                  : `${doc.id}: ${OPERATION_TYPE_LABELS[doc.operationType]}`}
               </span>
               {isLocked ? (
                 <Badge variant="outline" className="h-5 px-1.5 text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1 font-medium">
@@ -775,24 +774,21 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
               </SelectValue>
             </SelectTrigger>
             <SelectContent className="w-(--anchor-width) min-w-[280px]">
-              <SelectItem value="ProductionIssue" className="text-xs py-1.5 cursor-pointer">
-                Sexga xomashyo berish (Talabnoma)
-              </SelectItem>
-              <SelectItem value="ProductionReturn" className="text-xs py-1.5 cursor-pointer">
-                Sexdan xomashyo qaytarish (Ortiqcha va qoldiq material)
-              </SelectItem>
-              <SelectItem value="CuttingReturn" className="text-xs py-1.5 cursor-pointer">
-                Delovoy otxod (Kesim qoldig'i) qaytarish
-              </SelectItem>
+              {(Object.keys(OPERATION_TYPE_LABELS) as IssueOperationType[]).map((t) => (
+                <SelectItem key={t} value={t} className="text-xs py-1.5 cursor-pointer">
+                  {OPERATION_TYPE_LABELS[t]}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
 
         <div className="space-y-1 sm:col-span-1 md:col-span-2">
           <Label className="text-[11px] text-muted-foreground">
-            {doc.operationType === "ProductionIssue" ? "Chiquvchi ombor *" : "Qabul qiluvchi ombor *"}
+            {doc.operationType === "ProductionIssue" ? "Qayerdan *" : "Qayerga *"}
           </Label>
           <WarehouseSelect
+            includeShop
             value={doc.warehouse}
             disabled={isLocked}
             onValueChange={(val) => handleFieldChange("warehouse", val.warehouseName)}
@@ -802,7 +798,9 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
         </div>
 
         <div className="space-y-1 sm:col-span-1 md:col-span-2">
-          <Label className="text-[11px] text-muted-foreground">Ishlab chiqarish buyurtmasi (Work Order)</Label>
+          <Label className="text-[11px] text-muted-foreground">
+            {doc.operationType === "CuttingReturn" ? "Buyurtma" : "Buyurtma *"}
+          </Label>
           <FieldCombobox
             value={doc.workOrderId}
             onChange={(val) => handleSelectWorkOrder(val)}
@@ -849,7 +847,7 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
         <div className="flex items-center gap-2 min-w-0">
           <Boxes className="size-3.5 text-primary shrink-0" />
           <span className="font-semibold text-xs whitespace-nowrap">
-            {doc.operationType === "ProductionIssue" ? "Sexga berilayotgan xomashyolar" : "Qaytarilayotgan qoldiqlar"}
+            {doc.operationType === "ProductionIssue" ? "Berilayotgan xomashyo" : "Qaytarilayotgan qoldiq"}
           </span>
           <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-mono">
             {doc.items.length} ta pozitsiya

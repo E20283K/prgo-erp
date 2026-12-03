@@ -1185,9 +1185,15 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
         dark = "#fbbf24";
         light = "#b45309";
       } else if (mType === "ProductionIssue") {
-        label = "Sexga sarf";
+        label = "Buyurtmaga sarf";
         dark = "#38bdf8";
         light = "#0369a1";
+      } else if (mType === "ProductionReturn") {
+        label = "Qaytish";
+        dark = "#34d399";
+        light = "#047857";
+      } else if (mType === "Transfer") {
+        label = "Ko'chirish";
       } else if (mType === "Cutting") {
         label = "Rezka";
         dark = "#2dd4bf";
@@ -1400,7 +1406,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     () => [
       {
         key: "ProductionIssue",
-        label: "Sexga sarf",
+        label: "Buyurtmaga sarf",
         count: movementCounts.productionIssue,
       },
       {
