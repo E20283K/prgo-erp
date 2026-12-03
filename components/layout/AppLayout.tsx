@@ -7,6 +7,7 @@ import { Sidebar } from "./Sidebar";
 import { Workspace } from "./Workspace";
 import { StatusBar } from "./StatusBar";
 import { BreadcrumbBar } from "./BreadcrumbBar";
+import { Snowfall } from "./Snowfall";
 import { isAdminRole } from "@/lib/userRole";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
@@ -343,6 +344,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         {/* Developer status bar for admins, navigation breadcrumb for everyone else */}
         {!isPOSActive && (isAdmin ? showStatusBar && <StatusBar /> : <BreadcrumbBar />)}
       </SidebarInset>
+
+      {/* New Year easter egg (Dec 1 – Jan 14) */}
+      {!isPOSActive && <Snowfall />}
 
       {/* Global Command Palette (Ctrl+K) */}
       <CommandPalette />

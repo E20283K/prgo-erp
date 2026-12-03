@@ -327,4 +327,40 @@ input::-webkit-inner-spin-button {
 input[type="number"] {
   -moz-appearance: textfield;
   appearance: textfield;
-}
+}
+/* New Year easter egg: snowfall band at the top (components/layout/Snowfall.tsx) */
+.pg-snow {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 150px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 40;
+  contain: strict;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+.pg-snow-flake {
+  position: absolute;
+  top: -8px;
+  border-radius: 9999px;
+  background: rgb(148 163 184);
+  will-change: transform;
+  animation-name: pg-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.dark .pg-snow-flake {
+  background: #fff;
+}
+
+@keyframes pg-snow-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--pg-drift, 0), 160px, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-snow { display: none; }
+}
