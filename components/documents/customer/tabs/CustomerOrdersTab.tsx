@@ -346,7 +346,7 @@ export function CustomerOrdersTab({
     { id: "producedQty", title: "Chiqarildi (Fakt)", width: 115, icon: GridColumnIcon.HeaderNumber },
     { id: "shippedQty", title: "Yuklandi (SF)", width: 105, icon: GridColumnIcon.HeaderNumber },
     { id: "remainingStock", title: "Omborda Qoldiq (Zaxira)", width: 155, icon: GridColumnIcon.HeaderNumber },
-    { id: "location", title: "Ombor / Joylashuv", width: 210, icon: GridColumnIcon.HeaderString },
+    { id: "location", title: "Joylashuv", width: 210, icon: GridColumnIcon.HeaderString },
     { id: "amountUsd", title: `Summa (${customer.currency === "USD" ? "USD" : "so'm"})`, width: 125, icon: GridColumnIcon.HeaderNumber },
     { id: "status", title: "Bosqich / Holati", width: 130, icon: GridColumnIcon.HeaderSingleValue },
   ]);

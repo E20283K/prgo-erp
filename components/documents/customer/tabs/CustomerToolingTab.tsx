@@ -196,7 +196,7 @@ export function CustomerToolingTab({ customer }: CustomerToolingTabProps) {
     { id: "toolType", title: "Osnastka Turi", width: 220, icon: GridColumnIcon.HeaderSingleValue },
     { id: "format", title: "Format / O'lcham", width: 150, icon: GridColumnIcon.HeaderString },
     { id: "cavities", title: "Katak (N-up)", width: 105, icon: GridColumnIcon.HeaderString },
-    { id: "location", title: "Ombor / Stellaj", width: 130, icon: GridColumnIcon.HeaderLookup },
+    { id: "location", title: "Stellaj", width: 130, icon: GridColumnIcon.HeaderLookup },
     { id: "impressionsUsed", title: "Ishlatilgan (Udar)", width: 140, icon: GridColumnIcon.HeaderNumber },
     { id: "maxLife", title: "Maks. Resurs", width: 130, icon: GridColumnIcon.HeaderNumber },
     { id: "status", title: "Holati", width: 130, icon: GridColumnIcon.HeaderSingleValue },

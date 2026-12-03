@@ -714,7 +714,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
         { id: 'stockQty', title: 'Ombordagi Zaxira', width: 135, icon: GridColumnIcon.HeaderNumber },
         { id: 'unit', title: 'Birlik', width: 75, icon: GridColumnIcon.HeaderString },
         { id: 'totalStockValue', title: 'Zaxira Qiymati ($)', width: 125, icon: GridColumnIcon.HeaderNumber },
-        { id: 'location', title: 'Saqlash Joyi (Rampa/Pallet)', width: 240, icon: GridColumnIcon.HeaderString },
+        { id: 'location', title: 'Saqlash joyi', width: 240, icon: GridColumnIcon.HeaderString },
         { id: 'daysInStock', title: 'Muddat', width: 85, icon: GridColumnIcon.HeaderNumber },
         { id: 'status', title: 'Holati', width: 130, icon: GridColumnIcon.HeaderSingleValue },
       ];
