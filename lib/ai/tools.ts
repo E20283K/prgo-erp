@@ -294,7 +294,7 @@ const FALLBACK_STOCK = [
     sku: "PAP-SILK-150-70100",
     name: "Galerie Art Silk 150g/m² (700×1000 mm)",
     category: "Paper & Board",
-    locationName: "Asosiy Ombor (Pallet B-14)",
+    locationName: "Ombor (Pallet B-14)",
     stockLevel: "42",
     reserved: "2600",
     reorder: "1000",
@@ -305,7 +305,7 @@ const FALLBACK_STOCK = [
     sku: "BRD-FBB-300-72102",
     name: "MetsäBoard Prime FBB 300g/m² (720×1020 mm)",
     category: "Paper & Board",
-    locationName: "Asosiy Ombor (Pallet A-02)",
+    locationName: "Ombor (Pallet A-02)",
     stockLevel: "14500",
     reserved: "8200",
     reorder: "3000",
@@ -755,7 +755,7 @@ export async function executeCheckWarehouseInventory(
       `• **SKU**: ${item.sku || "—"}\n` +
       `• **Mahsulot**: ${item.name}\n` +
       `• **Kategoriya**: ${item.category || "Xomashyo"}\n` +
-      `• **Joylashuv**: ${item.locationName || "Asosiy Ombor"}\n` +
+      `• **Joylashuv**: ${item.locationName || "Ombor"}\n` +
       `• **Jami fizik qoldiq**: ${stock.toLocaleString()} ${item.unit || "dona"}\n` +
       `• **Band qilingan**: ${res.toLocaleString()} ${item.unit || "dona"}\n` +
       `• **Erkin qoldiq**: ${free.toLocaleString()} ${item.unit || "dona"}\n` +

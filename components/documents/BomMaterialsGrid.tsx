@@ -223,7 +223,7 @@ export function normalizeBomItem(item: any): BomItem {
     totalPrice,
     originalCurrency,
     originalUnitPrice,
-    supplier: item.supplier || "Asosiy Ombor",
+    supplier: item.supplier || "Ombor",
     availability: item.availability || "In Stock",
     issueType: item.issueType || "standard",
     faultParty: item.faultParty || "none",
@@ -472,7 +472,7 @@ export function BomMaterialsGrid({
     unit: "sheets",
     unitPrice: 1.0,
     totalPrice: 100,
-    supplier: "Asosiy Ombor",
+    supplier: "Ombor",
     availability: "In Stock",
     issueType: "standard",
     faultParty: "none",
@@ -538,7 +538,7 @@ export function BomMaterialsGrid({
         originalUnitPrice: origPrice,
         unitPrice: convertedPrice,
         totalPrice: Number((actualQty * convertedPrice).toFixed(2)),
-        supplier: stock.supplier || `Asosiy Ombor (${stock.location})`,
+        supplier: stock.supplier || stock.location || "Ombor",
         availability:
           stock.available > 0
             ? "In Stock"
@@ -752,7 +752,7 @@ export function BomMaterialsGrid({
       next[selectedRowIndex] = {
         ...target,
         acquisitionSource: "warehouse",
-        supplier: "Asosiy Ombor",
+        supplier: "Ombor",
         availability: "In Stock",
       };
       toast.add({
@@ -1333,7 +1333,7 @@ export function BomMaterialsGrid({
       unit: "sheets",
       unitPrice: 1.0,
       totalPrice: 100,
-      supplier: "Asosiy Ombor",
+      supplier: "Ombor",
       availability: "In Stock",
       issueType: "standard",
       faultParty: "none",
@@ -1412,7 +1412,7 @@ export function BomMaterialsGrid({
       formState.acquisitionSource === "client"
         ? "Mijoz xomashyosi (Davalcheskiy)"
         : formState.acquisitionSource === "warehouse"
-        ? "Asosiy Ombor"
+        ? "Ombor"
         : "Ta'minot bo'limi"
     );
 

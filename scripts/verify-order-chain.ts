@@ -155,7 +155,7 @@ async function seedOrder(
       quantity: String(qty),
       costPricePerUnit: String(unitCost),
       receiptStatus: "Received",
-      locationName: "Tayyor mahsulotlar ombori",
+      locationName: "Ombor",
     })
     .returning();
   return { companyId, clientId: client.id, clientName, woId: wo.id, woNo, fgId: fg.id, fgSku, boxCode };
@@ -202,7 +202,7 @@ async function main() {
           shipmentType: "CustomerDelivery",
           customerName: f.clientName,
           workOrderId: f.woNo,
-          fromLocationName: "Tayyor mahsulotlar ombori",
+          fromLocationName: "Ombor",
           items: [
             { sku: f.fgSku, name: "Test etiketka", quantity: 40, unitPrice: 10, finishedGoodId: f.fgId, accountCode: "2810" },
           ],
@@ -242,7 +242,7 @@ async function main() {
             status: "Dispatched",
             shipmentType: "CustomerDelivery",
             customerName: a.clientName,
-            fromLocationName: "Tayyor mahsulotlar ombori",
+            fromLocationName: "Ombor",
             items: [
               { sku: a.fgSku, name: "A", quantity: 10, unitPrice: 10, finishedGoodId: a.fgId, accountCode: "2810", sourceWorkOrderId: a.woNo },
               { sku: b.fgSku, name: "B", quantity: 10, unitPrice: 5000, finishedGoodId: b.fgId, accountCode: "2810", sourceWorkOrderId: b.woNo },

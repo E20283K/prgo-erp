@@ -24,6 +24,7 @@ import {
 import { eq, desc, and, or, sql, inArray, isNull } from "drizzle-orm";
 import { getNextReceiptNumber, getNextShipmentNumber, getNextMaterialSku, getNextMovementNumber, getNextInventoryCountNumber, getNextManifestNumber, lockNumbering } from "./numberingService";
 import { emitNotification } from "./notificationService";
+import { DEFAULT_WAREHOUSE_NAME, getCompanyWarehouse, getCompanyWarehouseName } from "./companyWarehouse";
 import { SHOP_COUNT_TOLERANCE, isShopLocation, varianceRatio } from "@/lib/shopFloor";
 import { normalizeFormat, piecesPerSheet } from "@/lib/paperWeight";
 import { upsertDeliveryAct, cancelDeliveryAct, getCompanyVatRate } from "./financeService";
@@ -102,17 +103,6 @@ export async function getWarehouses(companyCode: string = "PRINTGOO", all: boole
   });
 }
 
-/** Tashkilotning yagona ombori (har bir tashkilotda bitta ombor bo'ladi). */
-export async function getCompanyWarehouse(exec: DbExec, companyId: string) {
-  const [row] = await exec
-    .select({ id: warehouses.id, name: warehouses.name })
-    .from(warehouses)
-    .where(eq(warehouses.companyId, companyId))
-    .orderBy(warehouses.createdAt)
-    .limit(1);
-  return row || null;
-}
-
 export async function upsertWarehouse(payload: any, companyCode: string = "PRINTGOO") {
   let targetCompanyId = payload.companyId;
 
@@ -168,15 +158,6 @@ export async function upsertWarehouse(payload: any, companyCode: string = "PRINT
   });
 
   return record;
-}
-
-export async function deleteWarehouse(id: string, companyCode: string = "PRINTGOO") {
-  const companyId = await getCompanyIdByCode(companyCode);
-  const [deleted] = await db
-    .delete(warehouses)
-    .where(and(eq(warehouses.id, id), eq(warehouses.companyId, companyId)))
-    .returning();
-  return deleted;
 }
 
 // ─── 2. Stock Balances (Joriy Qoldiqlar Registri) ───────────────────────────────
@@ -247,11 +228,14 @@ export async function upsertStockBalance(payload: any, companyCode: string = "PR
       resolvedWarehouseId = foundWh.id;
     }
   }
+  // Joy ko'rsatilmasa — tashkilotning yagona ombori
+  const companyWarehouse =
+    payload.locationName || payload.location ? null : await getCompanyWarehouse(db, companyId);
 
   const values = {
     companyId,
-    warehouseId: resolvedWarehouseId,
-    locationName: payload.locationName || payload.location || "Asosiy ombor",
+    warehouseId: resolvedWarehouseId || companyWarehouse?.id || null,
+    locationName: payload.locationName || payload.location || companyWarehouse?.name || DEFAULT_WAREHOUSE_NAME,
     itemId: payload.itemId || null,
     sku: payload.sku && !payload.sku.startsWith("tab-") ? payload.sku : await getNextMaterialSku(companyCode),
     name: payload.name || "Material",
@@ -435,7 +419,7 @@ export async function importStockBalances(
     try {
       const sku = row.sku?.trim() || "";
       // Qoldiq tashkilotning yagona omboriga kirim qilinadi
-      const location = row.location?.trim() || defaultWarehouse?.name || "Ombor";
+      const location = row.location?.trim() || defaultWarehouse?.name || DEFAULT_WAREHOUSE_NAME;
 
       const existing = sku
         ? existingRows.find((r) => r.sku === sku && r.locationName === location)
@@ -556,8 +540,9 @@ export async function upsertWarehouseReceipt(payload: any, companyCode: string =
   const rawNo = String(payload.receiptNumber || payload.id || "").trim();
   const isDraft = isDraftDocNumber(rawNo);
   const status = payload.status || "Draft";
-  const locationName = String(payload.locationName || payload.location || "").trim();
-  if (status === "Accepted" && !locationName) throw new Error("Qabul qiluvchi ombor tanlanmagan.");
+  // Kirim tashkilotning yagona omboriga
+  const locationName =
+    String(payload.locationName || payload.location || "").trim() || (await getCompanyWarehouseName(db, companyId));
 
   const itemsList: any[] = (Array.isArray(payload.items) ? payload.items : []).map((i: any) => ({
     ...i,
@@ -791,7 +776,7 @@ export async function getWarehouseShipments(companyCode: string = "ALL") {
       product: productSummary,
       quantity: totalQty,
       unit: items[0]?.unit || "pcs",
-      from: s.fromLocationName || "Asosiy ombor",
+      from: s.fromLocationName || "",
       carrier: s.carrier || "PrintGoo Fleet #1",
       trackingNo: s.trackingNo || "",
       manifestId: s.manifestId || undefined,
@@ -1077,8 +1062,8 @@ export async function upsertWarehouseShipmentTx(
     ? existing!.shipmentType
     : payload.shipmentType || existing?.shipmentType || "CustomerDelivery";
   const fromLocationName = frozen
-    ? existing!.fromLocationName || "Asosiy ombor"
-    : payload.fromLocationName || payload.from || existing?.fromLocationName || "Asosiy ombor";
+    ? existing!.fromLocationName || (await getCompanyWarehouseName(tx, companyId))
+    : payload.fromLocationName || payload.from || existing?.fromLocationName || (await getCompanyWarehouseName(tx, companyId));
   const workOrderId = payload.workOrderId || payload.workOrder || existing?.workOrderId || null;
 
   const incomingItems: unknown[] | null = Array.isArray(payload.items) && payload.items.length > 0 ? payload.items : null;
@@ -1717,8 +1702,8 @@ export async function upsertWarehouseMovement(
   const isOutgoing = movementType === "Transfer" || movementType === "ProductionIssue" || movementType === "WriteOff";
   const isIncoming = movementType === "Transfer" || movementType === "ProductionReturn" || movementType === "CuttingReturn";
   if (status === "Completed") {
-    if (isOutgoing && !values.fromLocationName) throw new Error("Chiqim qilinadigan ombor tanlanmagan.");
-    if (isIncoming && !values.toLocationName) throw new Error("Qabul qiluvchi ombor tanlanmagan.");
+    if (isOutgoing && !values.fromLocationName) throw new Error("Qayerdan ekani ko'rsatilmagan.");
+    if (isIncoming && !values.toLocationName) throw new Error("Qayerga ekani ko'rsatilmagan.");
   }
   // Buyurtmaga berish — sarf: qog'oz hisobdan chiqadi. Sexga olib chiqish faqat ko'chirish (Transfer) orqali.
   if (movementType === "ProductionIssue" && status === "Completed") {
@@ -1731,7 +1716,7 @@ export async function upsertWarehouseMovement(
     throw new Error("Rezka qilinadigan joy (ombor yoki Sex) tanlanmagan.");
   }
   if (movementType === "Transfer" && status === "Completed" && values.fromLocationName === values.toLocationName) {
-    throw new Error("Ko'chirishda jo'natuvchi va qabul qiluvchi ombor bir xil bo'lishi mumkin emas.");
+    throw new Error("Ko'chirishda qayerdan va qayerga bir xil bo'lishi mumkin emas.");
   }
 
   const run = async (tx: DbExec) => {
@@ -2138,7 +2123,7 @@ export async function upsertInventoryCount(payload: any, companyCode: string = "
   const values = {
     companyId,
     warehouseId: payload.warehouseId || null,
-    locationName: payload.locationName || payload.location || "Asosiy ombor",
+    locationName: payload.locationName || payload.location || (await getCompanyWarehouseName(db, companyId)),
     countNumber,
     countDate: payload.countDate || payload.date ? new Date(payload.countDate || payload.date) : new Date(),
     itemId: payload.itemId || null,
@@ -3019,7 +3004,7 @@ export async function handOverFinishedGoods(
         status: "In Stock",
         allocationStatus: "Dedicated",
         receiptStatus: "PendingReceipt",
-        locationName: payload.locationName || warehouse?.name || "Ombor",
+        locationName: payload.locationName || warehouse?.name || DEFAULT_WAREHOUSE_NAME,
         locationShelf: "FG-Staging",
         costPricePerUnit: unitCost.toString(),
         totalStockValue: "0",
@@ -3092,7 +3077,7 @@ export async function confirmFinishedGoodsReceipt(
     await applyStockBalanceDelta({
       exec: tx,
       companyId,
-      locationName: existing.locationName || (await getCompanyWarehouse(tx, companyId))?.name || "Ombor",
+      locationName: existing.locationName || (await getCompanyWarehouseName(tx, companyId)),
       sku: existing.sku,
       name: existing.productName,
       category: "Finished Goods",

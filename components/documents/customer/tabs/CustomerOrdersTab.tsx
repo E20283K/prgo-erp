@@ -493,7 +493,8 @@ export function CustomerOrdersTab({
         product: targetProduct,
         quantity: targetQty,
         unit: selectedItem?.unit || customerFinishedGoods[0]?.unit || "pcs",
-        from: "Asosiy ombor",
+        // Ombor bitta: server tashkilot omborini qo'yadi
+        from: "",
         carrier: "",
         status: "Draft",
         shipmentType: "CustomerDelivery",

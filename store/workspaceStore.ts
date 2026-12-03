@@ -70,7 +70,6 @@ export interface CompanyRecord {
   baseCurrency: string;
   status: "Active" | "Inactive";
   branchesCount?: number;
-  warehousesCount?: number;
   director?: string;
   accountant?: string;
   phone?: string;
@@ -849,8 +848,6 @@ interface WorkspaceState {
   warehousesList: any[];
   isWarehousesLoading: boolean;
   loadWarehouses: (companyCode?: string) => Promise<void>;
-  upsertWarehouseAsync: (wh: any, companyCode?: string) => Promise<boolean>;
-  deleteWarehouseAsync: (id: string, companyCode?: string) => Promise<boolean>;
 
   carriersList: CarrierRecord[];
   isCarriersLoading: boolean;
@@ -1715,46 +1712,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       console.error("Failed to load warehouses list:", e);
     } finally {
       set({ isWarehousesLoading: false });
-    }
-  },
-
-  upsertWarehouseAsync: async (wh: any, companyCode = "PRINTGOO") => {
-    try {
-      const res = await fetch("/api/v1/warehouse/locations?company=" + encodeURIComponent(companyCode), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(wh),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success) {
-          get().loadWarehouses(companyCode);
-          return true;
-        }
-      }
-      return false;
-    } catch (e) {
-      console.error("Failed to save warehouse:", e);
-      return false;
-    }
-  },
-
-  deleteWarehouseAsync: async (id: string, companyCode = "PRINTGOO") => {
-    try {
-      const res = await fetch(`/api/v1/warehouse/locations?id=${encodeURIComponent(id)}&company=${encodeURIComponent(companyCode)}`, {
-        method: "DELETE",
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success) {
-          get().loadWarehouses(companyCode);
-          return true;
-        }
-      }
-      return false;
-    } catch (e) {
-      console.error("Failed to delete warehouse:", e);
-      return false;
     }
   },
 

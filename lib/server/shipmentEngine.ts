@@ -18,9 +18,9 @@ import {
   tradingCatalog,
   warehouseFinishedGoods,
   warehouseStockBalances,
-  warehouses,
 } from "@/db/schema";
 import { and, asc, eq, sql } from "drizzle-orm";
+import { getCompanyWarehouseName } from "./companyWarehouse";
 
 export type { DbExec };
 
@@ -232,17 +232,6 @@ async function lockFinishedGood(exec: DbExec, companyId: string, line: ShipmentS
   return candidates.find((fg) => line.sourceWorkOrderId && fg.workOrderId === line.sourceWorkOrderId) || candidates[0];
 }
 
-/** Tashkilotning yagona ombori nomi */
-async function companyWarehouseName(exec: DbExec, companyId: string): Promise<string | null> {
-  const [row] = await exec
-    .select({ name: warehouses.name })
-    .from(warehouses)
-    .where(eq(warehouses.companyId, companyId))
-    .orderBy(asc(warehouses.createdAt))
-    .limit(1);
-  return row?.name || null;
-}
-
 async function lockBalance(exec: DbExec, companyId: string, locationName: string, sku: string) {
   if (!sku) return null;
   const [row] = await exec
@@ -442,8 +431,8 @@ export async function postLines(exec: DbExec, ctx: StockOpContext, lines: Shipme
     // 2810: FG qabul qilinganda stock_balances ga ham yozilgan — ko'zgu qatori mavjud bo'lsa sinxronlaymiz
     if (g.handle.kind === "fg") {
       const fg = g.handle.row;
-      const location = fg.locationName || (await companyWarehouseName(exec, ctx.companyId));
-      const mirror = location ? await lockBalance(exec, ctx.companyId, location, fg.sku) : null;
+      const location = fg.locationName || (await getCompanyWarehouseName(exec, ctx.companyId));
+      const mirror = await lockBalance(exec, ctx.companyId, location, fg.sku);
       if (mirror) {
         const h: StockHandle = { kind: "balance", key: `1010:${mirror.id}`, account: "1010", label: fg.sku, unit: mirror.unit, row: mirror };
         await writeHandle(exec, h, Math.max(0, onHandOf(h) + direction * g.qty), reservedOf(h));

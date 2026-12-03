@@ -98,7 +98,7 @@ async function seed(tx: DbExec): Promise<Fixture> {
       sku: `TST-FG-${tag}`,
       quantity: "100",
       receiptStatus: "Received",
-      locationName: "Tayyor mahsulotlar ombori",
+      locationName: "Ombor",
     })
     .returning();
   const location = `TEST-WH-${tag}`;

@@ -597,70 +597,6 @@ function RecipientCombobox({
   );
 }
 
-// ─── Searchable Warehouse Combobox ─────────────────────────────────────────
-function WarehouseCombobox({
-  value,
-  onChange,
-  warehouses,
-  disabled = false,
-  className,
-}: {
-  value: string;
-  onChange: (val: string) => void;
-  warehouses: { id: string; name: string }[];
-  disabled?: boolean;
-  className?: string;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <Popover open={open && !disabled} onOpenChange={disabled ? undefined : setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            disabled={disabled}
-            className={cn(
-              "h-7 text-xs font-normal bg-background px-2.5 justify-between border-input shadow-none",
-              className || "w-full"
-            )}
-          >
-            <span className="truncate font-medium text-foreground">{value || "Omborni tanlang..."}</span>
-            <ChevronsUpDown className="ml-1 h-3.5 w-3.5 shrink-0 opacity-50" />
-          </Button>
-        }
-      />
-      <PopoverContent className="w-[300px] p-0 border border-border shadow-md" align="start">
-        <Command className="w-full">
-          <CommandInput placeholder="Omborni qidirish..." className="h-7 text-xs" />
-          <CommandList className="max-h-56 p-1">
-            <CommandEmpty className="p-2 text-xs text-muted-foreground text-center">
-              Ombor topilmadi
-            </CommandEmpty>
-            <CommandGroup>
-              {warehouses.map((wh) => (
-                <CommandItem
-                  key={wh.id}
-                  value={wh.name}
-                  data-checked={wh.name === value}
-                  onSelect={() => {
-                    onChange(wh.name);
-                    setOpen(false);
-                  }}
-                  className="cursor-pointer text-xs py-1.5 px-2"
-                >
-                  <span className="font-medium text-foreground truncate">{wh.name}</span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 // ─── Searchable Carrier Combobox (Bitta joyda chaqirish) ───────────────────
 export function CarrierCombobox({
   carrier,
@@ -1134,7 +1070,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
       product: defaultProduct,
       quantity: defaultQty,
       unit: defaultUnit,
-      from: d.from || availableWarehouses[0]?.name || "Asosiy ombor",
+      from: d.from || availableWarehouses[0]?.name || "",
       carrier: d.carrier || "",
       trackingNo: d.trackingNo || "",
       driverName: d.driverName || "",

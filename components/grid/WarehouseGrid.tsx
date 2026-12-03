@@ -76,6 +76,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { FieldCombobox, type ComboboxOption } from "@/components/ui/field-combobox";
+import { SHOP_LOCATION } from "@/lib/shopFloor";
 
 // ─── Standard Units & Classifiers ───────────────────────────────────────────
 
@@ -127,7 +128,7 @@ const STATUS_LABELS: Record<string, string> = {
 const statusLabel = (s: unknown) => STATUS_LABELS[String(s)] || String(s ?? "");
 
 interface WarehouseGridProps {
-  type: string; // "stock-balance" | "requirements" | "movements" | "inventory" | "receipts" | "shipments" | "locations" | "finished-goods"
+  type: string; // "stock-balance" | "requirements" | "movements" | "inventory" | "receipts" | "shipments" | "finished-goods"
 }
 
 export function WarehouseGrid({ type }: WarehouseGridProps) {
@@ -158,7 +159,6 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     upsertWarehouseMovementAsync,
     upsertWarehouseReceiptAsync,
     upsertWarehouseShipmentAsync,
-    upsertWarehouseAsync,
     upsertFinishedGoodAsync,
     upsertInventoryCountAsync,
     upsertWarehouseStock,
@@ -172,7 +172,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     loadDispatchManifests,
     activeCompanyId,
   } = useWorkspaceStore(
-    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, warehouseShipments: s.warehouseShipments, warehouseStock: s.warehouseStock, warehouseMovements: s.warehouseMovements, warehouseReceipts: s.warehouseReceipts, warehousesList: s.warehousesList, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync, finishedGoods: s.finishedGoods, inventoryCounts: s.inventoryCounts, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, loadWarehouseStock: s.loadWarehouseStock, loadWarehouseMovements: s.loadWarehouseMovements, loadWarehouseReceipts: s.loadWarehouseReceipts, loadWarehouseShipments: s.loadWarehouseShipments, loadWarehouses: s.loadWarehouses, loadFinishedGoods: s.loadFinishedGoods, loadInventoryCounts: s.loadInventoryCounts, upsertWarehouseStockAsync: s.upsertWarehouseStockAsync, upsertWarehouseMovementAsync: s.upsertWarehouseMovementAsync, upsertWarehouseReceiptAsync: s.upsertWarehouseReceiptAsync, upsertWarehouseShipmentAsync: s.upsertWarehouseShipmentAsync, upsertWarehouseAsync: s.upsertWarehouseAsync, upsertFinishedGoodAsync: s.upsertFinishedGoodAsync, upsertInventoryCountAsync: s.upsertInventoryCountAsync, upsertWarehouseStock: s.upsertWarehouseStock, addWarehouseShipment: s.addWarehouseShipment, updateWarehouseShipmentStatus: s.updateWarehouseShipmentStatus, deliveryActs: s.deliveryActs, openTab: s.openTab, pendingFinishedGoodsReceipts: s.pendingFinishedGoodsReceipts, loadPendingFinishedGoods: s.loadPendingFinishedGoods, dispatchManifests: s.dispatchManifests, loadDispatchManifests: s.loadDispatchManifests, activeCompanyId: s.activeCompanyId }))
+    useShallow((s) => ({ updateGridStats: s.updateGridStats, theme: s.theme, warehouseShipments: s.warehouseShipments, warehouseStock: s.warehouseStock, warehouseMovements: s.warehouseMovements, warehouseReceipts: s.warehouseReceipts, warehousesList: s.warehousesList, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync, finishedGoods: s.finishedGoods, inventoryCounts: s.inventoryCounts, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, loadWarehouseStock: s.loadWarehouseStock, loadWarehouseMovements: s.loadWarehouseMovements, loadWarehouseReceipts: s.loadWarehouseReceipts, loadWarehouseShipments: s.loadWarehouseShipments, loadWarehouses: s.loadWarehouses, loadFinishedGoods: s.loadFinishedGoods, loadInventoryCounts: s.loadInventoryCounts, upsertWarehouseStockAsync: s.upsertWarehouseStockAsync, upsertWarehouseMovementAsync: s.upsertWarehouseMovementAsync, upsertWarehouseReceiptAsync: s.upsertWarehouseReceiptAsync, upsertWarehouseShipmentAsync: s.upsertWarehouseShipmentAsync, upsertFinishedGoodAsync: s.upsertFinishedGoodAsync, upsertInventoryCountAsync: s.upsertInventoryCountAsync, upsertWarehouseStock: s.upsertWarehouseStock, addWarehouseShipment: s.addWarehouseShipment, updateWarehouseShipmentStatus: s.updateWarehouseShipmentStatus, deliveryActs: s.deliveryActs, openTab: s.openTab, pendingFinishedGoodsReceipts: s.pendingFinishedGoodsReceipts, loadPendingFinishedGoods: s.loadPendingFinishedGoods, dispatchManifests: s.dispatchManifests, loadDispatchManifests: s.loadDispatchManifests, activeCompanyId: s.activeCompanyId }))
   );
   const isDark = theme === "dark";
 
@@ -199,10 +199,11 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
   const [carrierModalData, setCarrierModalData] = useState<Partial<CarrierProfile> | undefined>(undefined);
 
   const comboboxFields: Record<string, ComboboxOption[]> = useMemo(() => {
-    const locOptions: ComboboxOption[] = warehousesList.map((w: any) => ({
-      value: w.name,
-      label: w.name,
-    }));
+    // Joy: tashkilot ombori yoki Sex
+    const locOptions: ComboboxOption[] = [
+      ...warehousesList.slice(0, 1).map((w: any) => ({ value: w.name, label: w.name })),
+      { value: SHOP_LOCATION, label: SHOP_LOCATION },
+    ];
     const custOptions: ComboboxOption[] = crmCustomers.map((c: any) => ({
       value: c.name,
       label: c.name,
@@ -270,15 +271,6 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
       unit: 'sheets',
       countedBy: '',
       status: 'Matched',
-    },
-    'locations': {
-      name: '',
-      address: '',
-      zones: '',
-      totalSKUs: '0',
-      capacity: '0%',
-      manager: '',
-      status: 'Active',
     },
     'stock-balance': {
       sku: '',
@@ -486,8 +478,6 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
       await upsertWarehouseMovementAsync(newRow);
     } else if (type === 'inventory') {
       await upsertInventoryCountAsync(newRow);
-    } else if (type === 'locations') {
-      await upsertWarehouseAsync(newRow);
     } else if (type === 'finished-goods') {
       await upsertFinishedGoodAsync(newRow);
     }
@@ -830,17 +820,6 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
         { id: 'driverPhone', title: 'Haydovchi Telefoni', width: 160, icon: GridColumnIcon.HeaderPhone },
         { id: 'notes', title: 'Izoh', width: 200, icon: GridColumnIcon.HeaderTextTemplate },
       ];
-    } else {
-      cols = [
-        { id: 'id', title: 'Loc ID', width: 90, icon: GridColumnIcon.HeaderReference },
-        { id: 'name', title: 'Location Name', width: 260, icon: GridColumnIcon.HeaderString },
-        { id: 'address', title: 'Address', width: 300, icon: GridColumnIcon.HeaderString },
-        { id: 'zones', title: 'Zones', width: 80, icon: GridColumnIcon.HeaderNumber },
-        { id: 'totalSKUs', title: 'SKUs', width: 80, icon: GridColumnIcon.HeaderNumber },
-        { id: 'capacity', title: 'Capacity', width: 100, icon: GridColumnIcon.HeaderString },
-        { id: 'manager', title: 'Manager', width: 140, icon: GridColumnIcon.HeaderString },
-        { id: 'status', title: 'Status', width: 100, icon: GridColumnIcon.HeaderSingleValue },
-      ];
     }
     return cols;
   }, [type, shipmentViewTab]);
@@ -937,8 +916,6 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
       setRowsData(warehouseReceipts);
     } else if (type === 'inventory') {
       setRowsData(inventoryCounts);
-    } else if (type === 'locations') {
-      setRowsData(warehousesList);
     } else if (type === 'carriers') {
       setRowsData(carriersList);
     }
@@ -1497,7 +1474,6 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     "receipts": "receipts",
     "shipments": "shipments",
     "manifests": "reyslar va manifestlar",
-    "locations": "locations",
     "production-issue": "sexga berish",
     "write-offs": "hisobdan chiqarish",
   };

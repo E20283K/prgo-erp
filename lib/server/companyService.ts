@@ -22,7 +22,6 @@ export interface CompanyRecord {
   baseCurrency: string;
   status: "Active" | "Inactive";
   branchesCount?: number;
-  warehousesCount?: number;
   director?: string;
   accountant?: string;
   phone?: string;
@@ -49,13 +48,6 @@ export async function getCompanies(): Promise<CompanyRecord[]> {
       .from(branches)
       .where(eq(branches.companyId, r.id));
     const branchesCount = Number(bRes[0]?.count || 0);
-
-    // Warehouses count
-    const wRes = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(warehouses)
-      .where(eq(warehouses.companyId, r.id));
-    const warehousesCount = Number(wRes[0]?.count || 0);
 
     // Current turnover from trading sales
     let currentTurnoverUzs = 0;
@@ -85,7 +77,6 @@ export async function getCompanies(): Promise<CompanyRecord[]> {
       baseCurrency: r.baseCurrency || "UZS",
       status: (r.status as "Active" | "Inactive") || "Active",
       branchesCount,
-      warehousesCount,
       director: (r.settings as any)?.director || undefined,
       accountant: (r.settings as any)?.accountant || undefined,
       phone: (r.settings as any)?.phone || undefined,

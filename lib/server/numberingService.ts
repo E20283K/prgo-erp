@@ -220,7 +220,7 @@ export async function getNextMaterialSku(
  * - ISS-26-XXXX (Buyurtmaga berish — sarf)
  * - RET-26-XXXX (Buyurtmadan qaytish)
  * - WOF-26-XXXX (Hisobdan chiqarish / Brak)
- * - MOV-26-XXXX (Ichki omborlararo ko'chirish)
+ * - MOV-26-XXXX (Ichki ko'chirish: ombor va sex)
  */
 export async function getNextMovementNumber(
   prefix: "ISS" | "RET" | "WOF" | "MOV" | "REZ" = "MOV",

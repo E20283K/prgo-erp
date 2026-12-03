@@ -13,6 +13,7 @@ import { eq, desc, and, sql, ilike } from "drizzle-orm";
 import { getCompanyIdByCode, resolveClient, unknownClientMessage } from "./crmService";
 import { getNextDeliveryActNumber, calculateNextNumber, getCurrentYearSuffix, lockNumbering } from "./numberingService";
 import { emitNotification } from "./notificationService";
+import { getCompanyWarehouseName } from "./companyWarehouse";
 import { postCashTransaction, resolveMoneyAccount } from "./cashJournalService";
 import { CASH_CATEGORY } from "@/lib/finance/cashCategories";
 import type { DeliveryActRecord, ClientSettlementRecord } from "@/store/workspaceStore";
@@ -122,7 +123,7 @@ export async function getDeliveryActs(companyCode: string = "PRINTGOO"): Promise
       vatAmount: resolvedVat,
       totalAmount: resolvedTotal,
       currency: effectiveCurrency,
-      warehouse: act.warehouse || "Asosiy Ombor (Tayyor Mahsulot)",
+      warehouse: act.warehouse || "",
       carrier: act.carrier || "",
       driverName: act.driverName || "",
       recipientName: act.recipientName || "",
@@ -325,7 +326,7 @@ export async function upsertDeliveryAct(
         totalAmountUsd: totalUsd.toString(),
         totalAmountUzs: totalUzs.toString(),
         currency: effectiveCurr,
-        warehouse: data.warehouse || "Asosiy Ombor (Tayyor Mahsulot)",
+        warehouse: data.warehouse || (await getCompanyWarehouseName(exec, companyId)),
         status,
         linkedShipmentId: linkedShipmentUuid,
         notes: data.notes || null,
