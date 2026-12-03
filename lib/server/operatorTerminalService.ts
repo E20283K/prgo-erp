@@ -4,6 +4,7 @@ import { and, eq, inArray, notInArray } from "drizzle-orm";
 import type { ShiftEvent } from "@/components/documents/work-order/types";
 import { getStepTimeline, type StepPhase } from "@/components/documents/work-order/utils/stepTimeline";
 import { toShiftEvent } from "./workOrderEventService";
+import { machineThumbUrl } from "./machineImages";
 import {
   getCountingProfile,
   planInUnit,
@@ -65,7 +66,7 @@ export interface TerminalMachine {
   code: string;
   name: string;
   department: string;
-  /** Photo of the machine, when one was uploaded. */
+  /** Thumbnail of the machine's photo, when one was uploaded. */
   imageUrl: string | null;
 }
 
@@ -79,7 +80,10 @@ export async function listTerminalMachines(): Promise<TerminalMachine[]> {
       imageUrl: productionMachines.imageUrl,
     })
     .from(productionMachines);
-  return rows.sort((a, b) => a.department.localeCompare(b.department) || a.name.localeCompare(b.name));
+  const withThumbs = await Promise.all(
+    rows.map(async (row) => ({ ...row, imageUrl: await machineThumbUrl(row.imageUrl) })),
+  );
+  return withThumbs.sort((a, b) => a.department.localeCompare(b.department) || a.name.localeCompare(b.name));
 }
 
 const goodOf = (events: ShiftEvent[], completedQty: unknown) => {
@@ -116,7 +120,7 @@ export async function getMachineQueue(machineId: string): Promise<{ machine: Ter
       code: machine.code,
       name: machine.name,
       department: machine.department,
-      imageUrl: machine.imageUrl || null,
+      imageUrl: await machineThumbUrl(machine.imageUrl),
     },
     jobs,
   };
@@ -133,12 +137,13 @@ export interface FloorMachine extends TerminalMachine {
 /** Every machine of the shop at a glance, for the shared kiosk's home screen. */
 export async function getFloorOverview(): Promise<FloorMachine[]> {
   const machines = await db.select().from(productionMachines);
+  const thumbs = await Promise.all(machines.map((m) => machineThumbUrl(m.imageUrl)));
   const ordersByCompany = new Map<string, FloorOrder[]>();
   for (const companyId of new Set(machines.map((m) => m.companyId))) {
     ordersByCompany.set(companyId, await loadFloorOrders(companyId));
   }
   return machines
-    .map((machine) => {
+    .map((machine, i) => {
       const jobs = buildMachineJobs(machine, ordersByCompany.get(machine.companyId) || []);
       const active = jobs.find((j) => j.phase !== "queued") || null;
       const waiting = jobs.filter((j) => j.phase === "queued");
@@ -147,7 +152,7 @@ export async function getFloorOverview(): Promise<FloorMachine[]> {
         code: machine.code,
         name: machine.name,
         department: machine.department,
-        imageUrl: machine.imageUrl || null,
+        imageUrl: thumbs[i],
         active: active
           ? {
               workOrderNo: active.workOrderNo,

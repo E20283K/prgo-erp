@@ -1,24 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import path from "path";
-import fs from "fs/promises";
-import { randomUUID } from "crypto";
 import { requireApiUser } from "@/lib/server/apiAuth";
+import { saveMachineImage } from "@/lib/server/machineImages";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Machine photo upload. The file goes to public/uploads/machines and only its URL is
- * returned; the machine document stores that URL when it is saved, so the database
- * never carries the image bytes.
+ * Machine photo upload. The photo is shrunk to WebP (with a thumbnail) in
+ * public/uploads/machines and only its URL is returned; the machine document stores that
+ * URL when it is saved, so the database never carries the image bytes.
  */
 
-const EXT_BY_MIME: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+const ACCEPTED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/** Phone photos run large; they are shrunk on the way in, so the cap only guards the server. */
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
   const auth = await requireApiUser(request, [
@@ -32,8 +27,7 @@ export async function POST(request: NextRequest) {
     if (!(file instanceof File)) {
       return NextResponse.json({ success: false, error: "Rasm fayli topilmadi." }, { status: 400 });
     }
-    const ext = EXT_BY_MIME[file.type];
-    if (!ext) {
+    if (!ACCEPTED_MIME.has(file.type)) {
       return NextResponse.json(
         { success: false, error: "Faqat PNG, JPG yoki WEBP rasm yuklash mumkin." },
         { status: 400 }
@@ -41,17 +35,13 @@ export async function POST(request: NextRequest) {
     }
     if (file.size > MAX_IMAGE_BYTES) {
       return NextResponse.json(
-        { success: false, error: "Rasm hajmi 5 MB dan oshmasligi kerak." },
+        { success: false, error: "Rasm hajmi 15 MB dan oshmasligi kerak." },
         { status: 400 }
       );
     }
 
-    const dir = path.join(process.cwd(), "public", "uploads", "machines");
-    await fs.mkdir(dir, { recursive: true });
-    const fileName = `machine-${randomUUID()}.${ext}`;
-    await fs.writeFile(path.join(dir, fileName), Buffer.from(await file.arrayBuffer()));
-
-    return NextResponse.json({ success: true, url: `/uploads/machines/${fileName}` });
+    const url = await saveMachineImage(Buffer.from(await file.arrayBuffer()));
+    return NextResponse.json({ success: true, url });
   } catch (error) {
     console.error("POST /api/v1/production/machines/image error:", error);
     return NextResponse.json(
