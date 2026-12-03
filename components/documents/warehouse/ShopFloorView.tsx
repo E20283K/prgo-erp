@@ -2,7 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowDown,
   ArrowLeftRight,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
   ClipboardList,
@@ -34,6 +36,21 @@ const STAGE_LABEL: Record<string, string> = {
 
 const UNIT_LABEL: Record<string, string> = { sheets: "varaq", m: "m", kg: "kg", pcs: "dona", rolls: "rulon" };
 
+type SortKey = "name" | "sheetFormat" | "ownerClientName" | "stock" | "reserved" | "free" | "inWorkQty" | "warehouseFree";
+const TEXT_KEYS = new Set<SortKey>(["name", "sheetFormat", "ownerClientName"]);
+
+const COLUMNS: Array<{ key: SortKey | null; label: string; align: "left" | "right"; title?: string }> = [
+  { key: "name", label: "Material", align: "left" },
+  { key: "sheetFormat", label: "Format", align: "left" },
+  { key: "ownerClientName", label: "Egasi", align: "left" },
+  { key: "stock", label: "Qoldiq", align: "right" },
+  { key: "reserved", label: "Band", align: "right" },
+  { key: "free", label: "Bo'sh", align: "right" },
+  { key: "inWorkQty", label: "Ishda", align: "right", title: "Sexdan berilgan, sarfi hali yakunlanmagan" },
+  { key: "warehouseFree", label: "Omborda", align: "right", title: "Ombordagi bo'sh qoldiq" },
+  { key: null, label: "Birlik", align: "left" },
+];
+
 /** Sex bo'limi: sexda turgan xomashyo va u qaysi ishlar uchun turgani (band / ishda). */
 export function ShopFloorView() {
   const { openTab, warehouseStock } = useWorkspaceStore(
@@ -45,6 +62,11 @@ export function ShopFloorView() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [cutOpen, setCutOpen] = useState(false);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
+
+  // Matn ustuni birinchi bosilganda A→Z, son ustuni — kattadan kichikka
+  const toggleSort = (key: SortKey) =>
+    setSort((p) => (p.key === key ? { key, dir: p.dir === 1 ? -1 : 1 } : { key, dir: TEXT_KEYS.has(key) ? 1 : -1 }));
 
   const fetchView = useCallback(async () => {
     try {
@@ -72,14 +94,22 @@ export function ShopFloorView() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!lines || !q) return lines || [];
-    return lines.filter((l) =>
-      [l.name, l.sku, l.sheetFormat, l.ownerClientName, ...l.reservedBy.map((j) => j.docNo), ...l.inWork.map((j) => j.docNo)]
-        .join(" ")
-        .toLowerCase()
-        .includes(q)
-    );
-  }, [lines, query]);
+    const base = !lines || !q
+      ? lines || []
+      : lines.filter((l) =>
+          [l.name, l.sku, l.sheetFormat, l.ownerClientName, ...l.reservedBy.map((j) => j.docNo), ...l.inWork.map((j) => j.docNo)]
+            .join(" ")
+            .toLowerCase()
+            .includes(q)
+        );
+    const { key, dir } = sort;
+    return [...base].sort((a, b) => {
+      const cmp = TEXT_KEYS.has(key)
+        ? String(a[key] || "").localeCompare(String(b[key] || ""), "ru", { numeric: true })
+        : (Number(a[key]) || 0) - (Number(b[key]) || 0);
+      return cmp * dir || a.name.localeCompare(b.name, "ru");
+    });
+  }, [lines, query, sort]);
 
   const jobsReserved = useMemo(() => new Set((lines || []).flatMap((l) => l.reservedBy.map((j) => j.docNo))).size, [lines]);
   const jobsInWork = useMemo(() => new Set((lines || []).flatMap((l) => l.inWork.map((j) => j.docNo))).size, [lines]);
@@ -161,15 +191,34 @@ export function ShopFloorView() {
             <thead className="sticky top-0 z-10 bg-muted text-[11px] text-muted-foreground">
               <tr className="h-7 border-b border-border">
                 <th className="w-7" />
-                <th className="text-left px-2 font-medium">Material</th>
-                <th className="text-left px-2 font-medium">Format</th>
-                <th className="text-left px-2 font-medium">Egasi</th>
-                <th className="text-right px-2 font-medium">Qoldiq</th>
-                <th className="text-right px-2 font-medium">Band</th>
-                <th className="text-right px-2 font-medium">Bo&apos;sh</th>
-                <th className="text-right px-2 font-medium" title="Sexdan berilgan, sarfi hali yakunlanmagan">Ishda</th>
-                <th className="text-right px-2 font-medium" title="Ombordagi bo'sh qoldiq">Omborda</th>
-                <th className="text-left px-2 font-medium">Birlik</th>
+                {COLUMNS.map((c) => {
+                  const active = c.key !== null && sort.key === c.key;
+                  return (
+                    <th
+                      key={c.label}
+                      title={c.title}
+                      aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                      className={cn("px-2 font-medium", c.align === "right" ? "text-right" : "text-left")}
+                    >
+                      {c.key === null ? (
+                        c.label
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(c.key as SortKey)}
+                          className={cn(
+                            "inline-flex items-center gap-1 cursor-pointer hover:text-foreground",
+                            c.align === "right" && "flex-row-reverse",
+                            active && "text-foreground"
+                          )}
+                        >
+                          {c.label}
+                          {active && (sort.dir === 1 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+                        </button>
+                      )}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
