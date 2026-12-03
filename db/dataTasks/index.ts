@@ -8,11 +8,16 @@
 import { db, pgClient } from "@/db";
 import { sql } from "drizzle-orm";
 import { backfillToolingItemIds } from "./backfillToolingItemIds";
+import { unifyWarehouseNames } from "./unifyWarehouseNames";
 
 const TASKS: { name: string; run: () => Promise<unknown> }[] = [
   {
     name: "0034_backfill_tooling_item_id",
     run: () => backfillToolingItemIds({ apply: true, log: (line) => console.log(`   ${line}`) }),
+  },
+  {
+    name: "0036_unify_warehouse_names",
+    run: () => unifyWarehouseNames(pgClient, (line) => console.log(`   ${line}`)),
   },
 ];
 

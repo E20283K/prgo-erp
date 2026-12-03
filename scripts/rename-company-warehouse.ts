@@ -9,13 +9,11 @@
  */
 import "dotenv/config";
 import { pgClient } from "@/db";
+import { findLocationTextHits, replaceLocationText, unifiedWarehouseCode } from "@/db/dataTasks/unifyWarehouseNames";
 
 const args = process.argv.slice(2).filter((a) => a !== "--apply");
 const APPLY = process.argv.includes("--apply");
 const [OLD_NAME, NEW_NAME] = args;
-
-const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
-const newCode = (code: string) => code.replace(/-(RAW|FG)(?=-|$)/i, "");
 
 async function main() {
   if (!OLD_NAME || !NEW_NAME) {
@@ -33,28 +31,10 @@ async function main() {
     throw new Error("Bitta tashkilotda shu nomli bir nechta ombor bor.");
   }
 
-  const cols = await pgClient`
-    select c.table_name, c.column_name, c.data_type
-    from information_schema.columns c
-    join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
-    where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
-      and c.data_type in ('character varying', 'text', 'jsonb')`;
-
-  const quoted = JSON.stringify(OLD_NAME);
-  const hits: { table: string; column: string; jsonb: boolean; count: number }[] = [];
-  for (const c of cols) {
-    if (c.table_name === "warehouses" && c.column_name === "name") continue;
-    const t = ident(c.table_name);
-    const col = ident(c.column_name);
-    const jsonb = c.data_type === "jsonb";
-    const [{ n }] = jsonb
-      ? await pgClient.unsafe(`select count(*)::int as n from ${t} where strpos(${col}::text, $1) > 0`, [quoted])
-      : await pgClient.unsafe(`select count(*)::int as n from ${t} where ${col} = $1`, [OLD_NAME]);
-    if (n > 0) hits.push({ table: c.table_name, column: c.column_name, jsonb, count: n });
-  }
+  const hits = await findLocationTextHits(pgClient, OLD_NAME);
 
   console.log(`\n"${OLD_NAME}" -> "${NEW_NAME}"`);
-  for (const w of targets) console.log(`  kod ${w.code} -> ${newCode(w.code)}`);
+  for (const w of targets) console.log(`  kod ${w.code} -> ${unifiedWarehouseCode(w.code)}`);
   for (const h of hits) console.log(`  ${h.table}.${h.column}${h.jsonb ? " (jsonb)" : ""}: ${h.count}`);
 
   if (!APPLY) {
@@ -62,27 +42,11 @@ async function main() {
     return;
   }
 
-  const newQuoted = JSON.stringify(NEW_NAME);
   await pgClient.begin(async (tx) => {
     for (const w of targets) {
-      await tx.unsafe(`update warehouses set name = $1, code = $2, updated_at = now() where id = $3`, [
-        NEW_NAME,
-        newCode(w.code),
-        w.id,
-      ]);
+      await tx`update warehouses set name = ${NEW_NAME}, code = ${unifiedWarehouseCode(w.code)}, updated_at = now() where id = ${w.id}`;
     }
-    for (const h of hits) {
-      const t = ident(h.table);
-      const col = ident(h.column);
-      if (h.jsonb) {
-        await tx.unsafe(
-          `update ${t} set ${col} = replace(${col}::text, $1, $2)::jsonb where strpos(${col}::text, $1) > 0`,
-          [quoted, newQuoted]
-        );
-      } else {
-        await tx.unsafe(`update ${t} set ${col} = $2 where ${col} = $1`, [OLD_NAME, NEW_NAME]);
-      }
-    }
+    await replaceLocationText(tx, OLD_NAME, NEW_NAME, hits);
   });
   console.log("\nYozildi.");
 }
