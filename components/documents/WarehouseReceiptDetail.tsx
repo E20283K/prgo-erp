@@ -77,8 +77,8 @@ import {
   Edit3,
 } from "lucide-react";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -896,7 +896,7 @@ export function WarehouseReceiptDetail({ tab }: { tab: DocumentTab }) {
               }
             }}
           >
-            <DataEditor
+            <GridEditor
               getCellContent={getCellContent}
               onCellEdited={handleCellEdited}
               columns={columns}

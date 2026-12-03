@@ -2,7 +2,6 @@
 
 import React from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -12,6 +11,7 @@ import {
   EditableGridCell,
   Item,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { Plus, Save, Trash2, Search, Edit3, Archive, ArchiveRestore, Hammer, Calculator, Info } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -367,7 +367,7 @@ export function WorkRatesGrid() {
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div className="flex-1 w-full h-full relative">
-            <DataEditor
+            <GridEditor
               getCellContent={getCellContent}
               columns={columns}
               rows={rows.length}

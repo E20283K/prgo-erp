@@ -73,7 +73,6 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { 
-  DataEditor, 
   GridCell, 
   GridCellKind, 
   GridColumn, 
@@ -83,6 +82,7 @@ import {
   GridSelection,
   CompactSelection
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import { useWorkspaceStore, DocumentTab, generateNextMaterialSku } from "@/store/workspaceStore";
@@ -1346,7 +1346,7 @@ export function ProductSpecDetail({ tab }: { tab: DocumentTab }) {
                       }
                     }}
                   >
-                    <DataEditor
+                    <GridEditor
                       getCellContent={getMatCellContent}
                       columns={matColumns}
                       rows={materials.length}
@@ -1455,7 +1455,7 @@ export function ProductSpecDetail({ tab }: { tab: DocumentTab }) {
                       }
                     }}
                   >
-                    <DataEditor
+                    <GridEditor
                       getCellContent={getOpCellContent}
                       columns={opColumns}
                       rows={operations.length}

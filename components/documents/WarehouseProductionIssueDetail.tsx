@@ -59,8 +59,8 @@ import { WarehouseSelect } from "@/components/common/WarehouseSelect";
 import { FieldCombobox, type ComboboxOption } from "@/components/ui/field-combobox";
 import { SHOP_LOCATION } from "@/lib/shopFloor";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -910,7 +910,7 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
 
       {/* 4. Tabular Data Editor */}
       <div className="flex-1 w-full min-h-0 relative">
-        <DataEditor
+        <GridEditor
           width="100%"
           height="100%"
           columns={columns}

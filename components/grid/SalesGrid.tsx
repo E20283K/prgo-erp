@@ -2,7 +2,6 @@
 
 import React, { useCallback, useState, useEffect, useMemo } from "react";
 import { 
-  DataEditor, 
   GridCell, 
   GridCellKind, 
   GridColumn, 
@@ -11,6 +10,7 @@ import {
   CompactSelection, 
   GridColumnIcon,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -249,7 +249,7 @@ export function SalesGrid({ type }: SalesGridProps) {
 
           {/* Grid */}
           <div className="flex-1 w-full h-full relative" id="sales-grid-root">
-            <DataEditor
+            <GridEditor
               getCellContent={getContent}
               columns={columns}
               rows={filteredRows.length}

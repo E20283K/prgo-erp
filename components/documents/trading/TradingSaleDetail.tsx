@@ -61,8 +61,8 @@ import {
 import { AktSverkaPrintModal } from "../customer/components/AktSverkaPrintModal";
 import { TradingPackageLabelModal } from "./TradingPackageLabelModal";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -1027,7 +1027,7 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
       {/* GLIDE DATA GRID: ENTIRE LOWER VIEWPORT */}
       <div className="flex-1 min-h-0 relative">
         <div className="absolute inset-0">
-          <DataEditor
+          <GridEditor
             columns={columns}
             rows={items.length}
             getCellContent={getCellContent}

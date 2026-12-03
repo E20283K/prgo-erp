@@ -2,7 +2,6 @@
 
 import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -12,6 +11,7 @@ import {
   GridColumnIcon,
   GridMouseEventArgs,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useTranslations } from "next-intl";
 import { useWorkspaceStore } from "@/store/workspaceStore";
@@ -556,7 +556,7 @@ export function SettingsGrid({ type }: SettingsGridProps) {
             }}
             onMouseLeave={() => setHoveredPreview(null)}
           >
-            <DataEditor
+            <GridEditor
               onItemHovered={onItemHovered}
               getCellContent={getContent}
               columns={columns}

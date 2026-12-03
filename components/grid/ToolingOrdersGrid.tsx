@@ -80,8 +80,8 @@ import {
   Archive,
 } from "lucide-react";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -1817,7 +1817,7 @@ export function ToolingOrdersGrid() {
         {isOrderList ? (
           <ContextMenu>
             <ContextMenuTrigger className="w-full h-full block">
-              <DataEditor
+              <GridEditor
                 width="100%"
                 height="100%"
                 rows={filteredOrders.length}
@@ -1958,7 +1958,7 @@ export function ToolingOrdersGrid() {
           /* Deficits View: Glide Data Grid */
           <ContextMenu>
             <ContextMenuTrigger className="w-full h-full block">
-              <DataEditor
+              <GridEditor
                 width="100%"
                 height="100%"
                 rows={filteredDeficitRows.length}

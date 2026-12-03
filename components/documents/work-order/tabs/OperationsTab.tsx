@@ -26,7 +26,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -36,6 +35,7 @@ import {
   GridSelection,
   CompactSelection,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import {
@@ -865,7 +865,7 @@ export function OperationsTab({
               }
             }}
           >
-            <DataEditor
+            <GridEditor
               getCellContent={getOpCellContent}
               columns={opColumns}
               rows={operations.length}

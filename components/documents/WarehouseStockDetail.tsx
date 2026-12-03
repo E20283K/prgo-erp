@@ -97,8 +97,8 @@ import {
   Trash2,
 } from "lucide-react";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -1895,7 +1895,7 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
                   </Button>
                 </div>
               ) : (
-                <DataEditor
+                <GridEditor
                   getCellContent={getLedgerCellContent}
                   onCellActivated={handleLedgerCellActivated}
                   columns={ledgerColumns}
@@ -1932,7 +1932,7 @@ export function WarehouseStockDetail({ tab }: { tab: DocumentTab }) {
                   </div>
                 </div>
               ) : (
-                <DataEditor
+                <GridEditor
                   getCellContent={getWoCellContent}
                   onCellActivated={handleWoCellActivated}
                   columns={woColumns}

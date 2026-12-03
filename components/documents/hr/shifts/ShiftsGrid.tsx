@@ -2,7 +2,6 @@
 
 import React, { useCallback, useState, useEffect, useMemo } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -11,6 +10,7 @@ import {
   CompactSelection,
   GridColumnIcon,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
@@ -287,7 +287,7 @@ export function ShiftsGrid() {
 
       <div className="flex-1 w-full h-full relative overflow-hidden">
         <div className="absolute inset-0">
-          <DataEditor
+          <GridEditor
             width="100%"
             height="100%"
             columns={columns}

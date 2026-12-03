@@ -43,8 +43,8 @@ import { MaterialImageModal } from "@/components/documents/MaterialImageModal";
 import { MaterialImageUploadDialog } from "@/components/documents/MaterialImageUploadDialog";
 import { TradingCatalogItemRecord, TradingCatalogImageRecord, TRADING_UNITS } from "./types";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -765,7 +765,7 @@ export function TradingCatalogDetail({ tab }: { tab: DocumentTab }) {
           {/* GLIDE CANVAS */}
           <div className="flex-1 min-h-0 relative">
             <div className="absolute inset-0">
-              <DataEditor
+              <GridEditor
                 columns={movementColumns}
                 rows={stockMovements.length}
                 getCellContent={getCellContent}

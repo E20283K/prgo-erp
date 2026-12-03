@@ -2,7 +2,6 @@
 
 import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -12,6 +11,7 @@ import {
   GridColumnIcon,
   GridMouseEventArgs,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -839,7 +839,7 @@ export function CrmGrid({ type }: CrmGridProps) {
               }}
               onMouseLeave={() => setHoveredPreview(null)}
             >
-              <DataEditor
+              <GridEditor
                 getCellContent={getContent}
                 columns={columns}
                 rows={filteredRows.length}

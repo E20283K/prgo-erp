@@ -38,8 +38,8 @@ import {
 import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -617,7 +617,7 @@ export function CustomerOrdersTab({
       {/* Main Glide Grid */}
       <ContextMenu>
         <ContextMenuTrigger className="flex-1 w-full h-full relative overflow-hidden">
-          <DataEditor
+          <GridEditor
             getCellContent={getCellContent}
             onCellActivated={handleRowActivated}
             columns={columns}

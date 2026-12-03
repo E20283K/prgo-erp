@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -11,6 +10,7 @@ import {
   GridSelection,
   CompactSelection,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 import {
@@ -738,7 +738,7 @@ export function FinancialsTab({
             className="flex-1 w-full h-full relative" 
             id="glide-financials-grid-root"
           >
-            <DataEditor
+            <GridEditor
               getCellContent={getCellContent}
               columns={costColumns}
               rows={gridRows.length}

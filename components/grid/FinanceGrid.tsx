@@ -2,7 +2,6 @@
 
 import React, { useCallback, useState, useEffect, useMemo } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -11,6 +10,7 @@ import {
   CompactSelection,
   GridColumnIcon,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useTranslations } from "next-intl";
 import {
@@ -492,7 +492,7 @@ export function FinanceGrid({ type }: FinanceGridProps) {
 
           {/* Grid */}
           <div className="flex-1 w-full h-full relative" id="finance-grid-root">
-            <DataEditor
+            <GridEditor
               getCellContent={getContent}
               onCellActivated={(cell) => handleOpenRow(cell[1])}
               columns={columns}

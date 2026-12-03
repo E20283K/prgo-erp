@@ -59,8 +59,8 @@ import {
 import { WarehouseSelect } from "@/components/common/WarehouseSelect";
 import { gsmOf, sheetWeightG, sheetsFromKg } from "@/lib/paperWeight";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -721,7 +721,7 @@ export function WarehouseMovementDetail({ tab }: { tab: DocumentTab }) {
 
       {/* 4. Tabular Glide Data Grid */}
       <div className="flex-1 w-full min-h-0 relative">
-        <DataEditor
+        <GridEditor
           width="100%"
           height="100%"
           columns={columns}

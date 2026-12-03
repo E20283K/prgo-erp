@@ -2,7 +2,6 @@
 
 import React, { useCallback, useState, useMemo, useEffect, useRef } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -13,6 +12,7 @@ import {
   GridColumnIcon,
   GridMouseEventArgs,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -575,7 +575,7 @@ export function TaskGrid() {
           <ContextMenu>
             <ContextMenuTrigger asChild>
               <div className="w-full h-full">
-                <DataEditor
+                <GridEditor
                   ref={gridRef}
                   width="100%"
                   height="100%"

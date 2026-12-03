@@ -2,7 +2,6 @@
 
 import React, { useMemo, useCallback, useState } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -11,6 +10,7 @@ import {
   CompactSelection,
   GridColumnIcon,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { WmsMode, WmsRack, WmsBin, WmsBinItem, WmsZone } from "./types";
 import { Button } from "@/components/ui/button";
@@ -391,7 +391,7 @@ export function WmsContextGrid({
 
       {/* Glide Data Grid Canvas */}
       <div className="flex-1 w-full min-h-0 relative">
-        <DataEditor
+        <GridEditor
           columns={columns}
           rows={filteredData.length}
           getCellContent={getCellContent}

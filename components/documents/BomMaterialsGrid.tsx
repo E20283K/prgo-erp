@@ -2,7 +2,6 @@
 
 import React, { useState, useCallback, useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -12,6 +11,7 @@ import {
   EditableGridCell,
   GridColumnIcon,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 
 import { cn } from "@/lib/utils";
@@ -1992,7 +1992,7 @@ export function BomMaterialsGrid({
               }
             }}
           >
-            <DataEditor
+            <GridEditor
               getCellContent={getCellContent}
               columns={visibleColumns}
               rows={filteredItems.length}

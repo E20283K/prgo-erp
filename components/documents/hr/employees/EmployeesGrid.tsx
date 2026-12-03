@@ -2,7 +2,6 @@
 
 import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -12,6 +11,7 @@ import {
   GridColumnIcon,
   GridMouseEventArgs,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
@@ -487,7 +487,7 @@ export function EmployeesGrid() {
             }}
             onMouseLeave={() => setHoveredPreview(null)}
           >
-            <DataEditor
+            <GridEditor
               width="100%"
               height="100%"
               columns={columns}

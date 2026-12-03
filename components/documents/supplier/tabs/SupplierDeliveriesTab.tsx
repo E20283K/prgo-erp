@@ -34,8 +34,8 @@ import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -323,7 +323,7 @@ export function SupplierDeliveriesTab({ supplier }: SupplierDeliveriesTabProps) 
       {/* 2. Glide Data Grid Body */}
       <ContextMenu>
         <ContextMenuTrigger className="flex-1 min-h-0 w-full relative">
-          <DataEditor
+          <GridEditor
             columns={columns}
             rows={matchedReceipts.length}
             getCellContent={getCellContent}

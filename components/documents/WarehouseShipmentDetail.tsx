@@ -110,8 +110,8 @@ import {
   Ban,
 } from "lucide-react";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -3126,7 +3126,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div className="w-full h-full">
-              <DataEditor
+              <GridEditor
                 width="100%"
                 height="100%"
                 rows={(doc.items || []).length}

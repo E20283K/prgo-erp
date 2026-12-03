@@ -56,8 +56,8 @@ const PAY_METHOD_LABELS: Record<ClientPayMethod, string> = {
   offset: "O'zaro hisob",
 };
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -522,7 +522,7 @@ export function CustomerSettlementsTab({
       {/* Full-screen Glide Data Grid wrapped in Radix ContextMenu */}
       <ContextMenu>
         <ContextMenuTrigger className="flex-1 w-full h-full relative overflow-hidden">
-          <DataEditor
+          <GridEditor
             getCellContent={getCellContent}
             onCellActivated={handleRowActivated}
             columns={columns}

@@ -3,7 +3,6 @@
 import React, { useCallback, useState, useEffect, useMemo } from "react";
 import type { MaterialDeficitRow } from "@/lib/deficits";
 import { 
-  DataEditor, 
   GridCell, 
   GridCellKind, 
   GridColumn, 
@@ -12,6 +11,7 @@ import {
   CompactSelection, 
   GridColumnIcon,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -2039,7 +2039,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
                 Yuklanmoqda
               </div>
             )}
-            <DataEditor
+            <GridEditor
               getCellContent={getContent}
               onCellActivated={handleCellActivated}
               columns={columns}

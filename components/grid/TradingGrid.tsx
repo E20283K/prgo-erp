@@ -2,7 +2,6 @@
 
 import React, { useCallback, useState, useMemo, useEffect } from "react";
 import {
-  DataEditor,
   GridCell,
   GridCellKind,
   GridColumn,
@@ -11,6 +10,7 @@ import {
   CompactSelection,
   GridColumnIcon,
 } from "@glideapps/glide-data-grid";
+import { GridEditor } from "@/components/grid/GridEditor";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1113,7 +1113,7 @@ export function TradingGrid({ type }: TradingGridProps) {
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div className="absolute inset-0" {...imageHover.containerProps}>
-              <DataEditor
+              <GridEditor
                 columns={columns}
                 rows={rows.length}
                 getCellContent={getCellContent}

@@ -23,8 +23,8 @@ import {
 import "@glideapps/glide-data-grid/dist/index.css";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((m) => m.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -1890,7 +1890,7 @@ export function EmployeeDetail({ tab }: EmployeeDetailProps) {
                     <span className="text-xs">Naryadlar yo'q</span>
                   </div>
                 ) : (
-                  <DataEditor
+                  <GridEditor
                     columns={pwCols}
                     rows={employeePieceworks.length}
                     getCellContent={getPieceworkCellContent}
@@ -1943,7 +1943,7 @@ export function EmployeeDetail({ tab }: EmployeeDetailProps) {
                     <span className="text-xs">Davomat yo'q</span>
                   </div>
                 ) : (
-                  <DataEditor
+                  <GridEditor
                     columns={attCols}
                     rows={employeeAttendance.length}
                     getCellContent={getAttendanceCellContent}

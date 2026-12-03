@@ -33,8 +33,8 @@ import {
 import { INITIAL_SETTLEMENT_LEDGERS, INITIAL_YTT_ENTITIES } from "./data";
 import { AktSverkaPrintModal } from "../customer/components/AktSverkaPrintModal";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -494,7 +494,7 @@ export function TradingSettlementDetail({ tab }: { tab: DocumentTab }) {
       {/* GLIDE DATA GRID: ENTIRE LOWER VIEWPORT */}
       <div className="flex-1 min-h-0 relative">
         <div className="absolute inset-0">
-          <DataEditor
+          <GridEditor
             columns={columns}
             rows={filteredLedger.length}
             getCellContent={getCellContent}

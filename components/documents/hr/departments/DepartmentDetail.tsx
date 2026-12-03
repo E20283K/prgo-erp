@@ -50,8 +50,8 @@ import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid"
 import { generateNextCode } from "@/lib/utils";
 import { OrgUnitSelect } from "@/components/common/OrgUnitSelect";
 
-const DataEditor = dynamic(
-  () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
+const GridEditor = dynamic(
+  () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
 
@@ -565,7 +565,7 @@ export function DepartmentDetail({ tab }: DepartmentDetailProps) {
                     </Button>
                   </div>
                 ) : (
-                  <DataEditor
+                  <GridEditor
                     getCellContent={getCellContent}
                     onCellActivated={handleCellActivated}
                     columns={employeeColumns}
