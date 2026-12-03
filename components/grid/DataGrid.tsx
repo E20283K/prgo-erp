@@ -145,6 +145,7 @@ export interface OrderRow {
   productType: string;
   machine: string;
   qty: number;
+  shippedQty: number;
   unit: string;
   readyCount: number;
   readinessLabel: string;
@@ -167,6 +168,7 @@ const INITIAL_COLUMNS: GridColumn[] = [
   { id: "product", title: "Product / Specification", width: 260, icon: GridColumnIcon.HeaderTextTemplate, hasMenu: true },
   { id: "productType", title: "Mahsulot turi", width: 140, icon: GridColumnIcon.HeaderLookup, hasMenu: true },
   { id: "qty", title: "Quantity", width: 110, icon: GridColumnIcon.HeaderNumber, hasMenu: true },
+  { id: "shippedQty", title: "Shipped", width: 110, icon: GridColumnIcon.HeaderNumber, hasMenu: true },
   { id: "readiness", title: "Tayyorgarlik", width: 85, icon: GridColumnIcon.HeaderSingleValue, hasMenu: true },
   { id: "materialStatus", title: "Xomashyo", width: 95, icon: GridColumnIcon.HeaderSingleValue, hasMenu: true },
   { id: "status", title: "1C Status", width: 110, icon: GridColumnIcon.HeaderSingleValue, hasMenu: true },
@@ -258,6 +260,7 @@ export function DataGrid() {
       customer: tGrid("colCustomer"),
       product: tGrid("colProduct"),
       qty: tGrid("colQty"),
+      shippedQty: tGrid("colShipped"),
       readiness: tGrid("colReadiness"),
       status: tGrid("colStatus"),
       priority: tGrid("colPriority"),
@@ -436,6 +439,7 @@ export function DataGrid() {
         productType: wo.productType || "",
         machine: wo.pressMachine,
         qty: wo.quantity,
+        shippedQty: Number(wo.shippedQty) || 0,
         unit: wo.unit || "pcs",
         readyCount,
         readinessLabel,
@@ -793,6 +797,18 @@ export function DataGrid() {
           displayData: `${rowData.qty.toLocaleString()} ${rowData.unit}`,
           allowOverlay: true,
           contentAlign: "right",
+        };
+      case "shippedQty":
+        return {
+          kind: GridCellKind.Number,
+          data: rowData.shippedQty,
+          displayData: rowData.shippedQty > 0 ? `${rowData.shippedQty.toLocaleString()} ${rowData.unit}` : "—",
+          allowOverlay: false,
+          contentAlign: "right",
+          themeOverride:
+            rowData.shippedQty > 0
+              ? { textDark: isDark ? "#34d399" : "#059669" }
+              : { textDark: isDark ? "#64748b" : "#94a3b8" },
         };
       case "readiness": {
         let colorDark = "#94a3b8"; // slate-400 (0/4)

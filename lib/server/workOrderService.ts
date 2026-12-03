@@ -39,7 +39,7 @@ import {
   warehouseFinishedGoods,
   warehouseMovements,
 } from "@/db/schema";
-import { eq, desc, and, or, ilike, isNull, sql, inArray, type SQL } from "drizzle-orm";
+import { eq, desc, and, or, ilike, isNull, sql, inArray, notInArray, type SQL } from "drizzle-orm";
 import type { MaterialStatus, ProductionQueueItem } from "@/store/workspaceStore";
 import type { WorkOrderFormData, RouteStep } from "@/components/documents/work-order/types";
 import { getCompanyIdByCode, resolveClient, unknownClientMessage } from "./crmService";
@@ -428,6 +428,8 @@ async function queryWorkOrders(companyCode: string, opts: WorkOrderQuery): Promi
         and(
           eq(warehouseShipments.companyId, companyId),
           inArray(warehouseShipments.status, ["Dispatched", "In Transit", "Delivered"]),
+          // Only the order's product: accessory (2910) and material (1010) lines are not its tiraj.
+          notInArray(warehouseShipmentItems.accountCode, ["2910", "1010"]),
           scoped ? inArray(warehouseShipmentItems.sourceWorkOrderId, pageDocNos) : undefined
         )
       )

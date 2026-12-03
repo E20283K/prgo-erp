@@ -138,6 +138,7 @@
     "colProduct": "Product Description",
     "colMachine": "Equipment / Press",
     "colQty": "Quantity",
+    "colShipped": "Shipped",
     "colReadiness": "Readiness",
     "colPrice": "Total Amount",
     "colStatus": "Status",

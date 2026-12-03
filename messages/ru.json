@@ -138,6 +138,7 @@
     "colProduct": "Наименование продукции",
     "colMachine": "Печатная машина",
     "colQty": "Тираж",
+    "colShipped": "Отгружено",
     "colReadiness": "Готовность",
     "colPrice": "Сумма заказа",
     "colStatus": "Статус",
