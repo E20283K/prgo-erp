@@ -170,6 +170,7 @@ export const MODULE_NAV: ModuleDef[] = [
         defaultOpen: true,
         items: [
           { id: "stock-balance", label: "Stock Balance", icon: Layers },
+          { id: "shop-floor", label: "Shop Floor", icon: Factory },
           { id: "finished-goods", label: "Finished Goods", icon: PackageCheck },
           { id: "trading-catalog", label: "Aksessuarlar (2910)", icon: Tag },
           { id: "requirements", label: "Requirements", icon: AlertTriangle },

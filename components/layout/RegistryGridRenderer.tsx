@@ -8,6 +8,7 @@ const DataGrid = dynamic(() => import("@/components/grid/DataGrid").then((mod) =
 const CrmGrid = dynamic(() => import("@/components/grid/CrmGrid").then((mod) => mod.CrmGrid), { ssr: false });
 const ProductionGrid = dynamic(() => import("@/components/grid/ProductionGrid").then((mod) => mod.ProductionGrid), { ssr: false });
 const WarehouseGrid = dynamic(() => import("@/components/grid/WarehouseGrid").then((mod) => mod.WarehouseGrid), { ssr: false });
+const ShopFloorView = dynamic(() => import("@/components/documents/warehouse/ShopFloorView").then((mod) => mod.ShopFloorView), { ssr: false });
 const WarehouseWmsView = dynamic(() => import("@/components/documents/warehouse/wms/WarehouseWmsView").then((mod) => mod.WarehouseWmsView), { ssr: false });
 const SalesGrid = dynamic(() => import("@/components/grid/SalesGrid").then((mod) => mod.SalesGrid), { ssr: false });
 const CashJournalGrid = dynamic(() => import("@/components/documents/finance/CashJournalGrid").then((m) => m.CashJournalGrid), { ssr: false });
@@ -41,7 +42,7 @@ const ToolingOrdersGrid = dynamic(() => import("@/components/grid/ToolingOrdersG
 // Every component a registry route can name. The Record type makes a route
 // without a component here a compile error.
 const REGISTRY_COMPONENTS: Record<RegistryComponent, React.ComponentType<any>> = {
-  DataGrid, CrmGrid, ProductionGrid, WarehouseGrid, WarehouseWmsView, SalesGrid,
+  DataGrid, CrmGrid, ProductionGrid, WarehouseGrid, WarehouseWmsView, ShopFloorView, SalesGrid,
   CashJournalGrid, MoneyAccountsGrid, CashCategoriesGrid, CashFlowReport, PnlReport, FinanceGrid,
   TaskGrid, SettingsGrid, WorkRatesGrid, TradingGrid,
   EmployeesGrid, DepartmentsGrid, PositionsGrid, TimesheetGrid, AttendanceGrid, ShiftsGrid,

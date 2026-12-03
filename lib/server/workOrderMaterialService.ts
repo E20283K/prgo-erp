@@ -14,7 +14,7 @@
 import { db, type DbExec } from "@/db";
 import { companies, warehouseMovements, warehouseStockBalances, workOrders } from "@/db/schema";
 import { SHOP_LOCATION, isShopLocation } from "@/lib/shopFloor";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getCompanyIdByCode, upsertWarehouseMovement } from "./warehouseService";
 import { emitNotification } from "./notificationService";
 
@@ -1073,4 +1073,185 @@ export async function onWorkOrderStageChange(workOrderId: string, prevStage: str
       companyCode
     ).catch(() => null);
   }
+}
+
+// ─── Sex ko'rinishi ──────────────────────────────────────────────────────────
+
+export interface ShopFloorJob {
+  docNo: string;
+  productName: string;
+  customerName: string;
+  stage: string;
+  qty: number;
+}
+
+export interface ShopFloorLine {
+  sku: string;
+  name: string;
+  category: string;
+  sheetFormat: string;
+  unit: string;
+  ownerClientName: string;
+  /** Sexdagi qoldiq */
+  stock: number;
+  /** Buyurtmalar uchun band */
+  reserved: number;
+  /** Hech kimga band qilinmagan */
+  free: number;
+  unitPriceUsd: number;
+  /** Shu materialni Sexda band qilgan buyurtmalar */
+  reservedBy: ShopFloorJob[];
+  /** Sexdan berilgan, sarfi hali yakunlanmagan buyurtmalar (material dastgohda / ishda) */
+  inWork: ShopFloorJob[];
+  inWorkQty: number;
+  /** Ombordagi bo'sh qoldiq — sexga yana olib kelish mumkin bo'lgani */
+  warehouseFree: number;
+}
+
+/**
+ * Sex bo'limi: Sexdagi har material bo'yicha qoldiq, band, bo'sh va qaysi buyurtmalar uchun turgani.
+ * Band — `materialFlow.reservations` (lokatsiya = Sex); ishda — Sexdan berilgan va hali yopilmagan buyurtmalar.
+ */
+export async function getShopFloorView(companyCode = "PRINTGOO"): Promise<{ lines: ShopFloorLine[] }> {
+  const companyId = await getCompanyIdByCode(companyCode);
+  const stock = await loadStock(db, companyId);
+  const shopRows = stock.filter((s) => isShopLocation(s.locationName));
+
+  // Sexda band qilgan buyurtmalar
+  const reservingOrders = await db
+    .select({
+      docNo: workOrders.docNo,
+      productName: workOrders.productName,
+      customerName: workOrders.customerName,
+      stage: workOrders.stage,
+      dimensions: workOrders.dimensions,
+    })
+    .from(workOrders)
+    .where(
+      and(
+        eq(workOrders.companyId, companyId),
+        sql`${workOrders.dimensions}->'materialFlow'->'reservations' @> ${JSON.stringify([{ locationName: SHOP_LOCATION }])}::jsonb`
+      )
+    );
+
+  // Sexdan berilgan / Sexga qaytgan hujjatlar (buyurtmaga bog'langan)
+  const moves = await db
+    .select()
+    .from(warehouseMovements)
+    .where(
+      and(
+        eq(warehouseMovements.companyId, companyId),
+        eq(warehouseMovements.status, "Completed"),
+        sql`${warehouseMovements.workOrderId} is not null`,
+        sql`(${warehouseMovements.fromLocationName} = ${SHOP_LOCATION} or ${warehouseMovements.toLocationName} = ${SHOP_LOCATION})`
+      )
+    );
+  const netByWo = new Map<string, Map<string, number>>();
+  for (const m of moves) {
+    let type = "";
+    let items: any[] = [];
+    try {
+      const meta = m.reason && m.reason.startsWith("{") ? JSON.parse(m.reason) : null;
+      type = meta?.movementType || "";
+      items = Array.isArray(meta?.items) ? meta.items : [];
+    } catch {
+      /* eski matnli sabab */
+    }
+    const sign =
+      type === "ProductionIssue" && isShopLocation(m.fromLocationName)
+        ? 1
+        : type === "ProductionReturn" && isShopLocation(m.toLocationName)
+          ? -1
+          : 0;
+    if (!sign || !m.workOrderId) continue;
+    const bySku = netByWo.get(m.workOrderId) || new Map<string, number>();
+    for (const it of items) {
+      const sku = String(it?.sku || "");
+      if (!sku) continue;
+      const q = Number(sign < 0 && it.receivedQty !== undefined && it.receivedQty !== "" ? it.receivedQty : it.quantity) || 0;
+      bySku.set(sku, (bySku.get(sku) || 0) + sign * q);
+    }
+    netByWo.set(m.workOrderId, bySku);
+  }
+  const workingOrders = netByWo.size
+    ? await db
+        .select({
+          docNo: workOrders.docNo,
+          productName: workOrders.productName,
+          customerName: workOrders.customerName,
+          stage: workOrders.stage,
+          status: workOrders.status,
+          dimensions: workOrders.dimensions,
+        })
+        .from(workOrders)
+        .where(and(eq(workOrders.companyId, companyId), inArray(workOrders.docNo, [...netByWo.keys()])))
+    : [];
+
+  const lines = new Map<string, ShopFloorLine>();
+  const lineOf = (sku: string) => {
+    let l = lines.get(sku);
+    if (l) return l;
+    const row = shopRows.find((s) => s.sku === sku) || stock.find((s) => s.sku === sku);
+    l = {
+      sku,
+      name: row?.name || sku,
+      category: row?.category || "",
+      sheetFormat: row?.sheetFormat || "",
+      unit: row?.unit || "sheets",
+      ownerClientName: row?.ownerClientName || "",
+      stock: 0,
+      reserved: 0,
+      free: 0,
+      unitPriceUsd: Number(row?.unitPriceUsd) || 0,
+      reservedBy: [],
+      inWork: [],
+      inWorkQty: 0,
+      warehouseFree: round3(
+        stock
+          .filter((s) => s.sku === sku && !isShopLocation(s.locationName))
+          .reduce((sum, s) => sum + Math.max(0, Number(s.stockLevel) - Number(s.reserved)), 0)
+      ),
+    };
+    lines.set(sku, l);
+    return l;
+  };
+
+  for (const r of shopRows) {
+    const l = lineOf(r.sku);
+    l.stock = round3(Number(r.stockLevel) || 0);
+    l.reserved = round3(Number(r.reserved) || 0);
+    l.free = round3(Math.max(0, l.stock - l.reserved));
+  }
+  for (const wo of reservingOrders) {
+    const flow = readFlow(wo);
+    for (const r of flow.reservations) {
+      if (!isShopLocation(r.locationName)) continue;
+      lineOf(r.sku).reservedBy.push({
+        docNo: wo.docNo,
+        productName: wo.productName,
+        customerName: wo.customerName,
+        stage: wo.stage,
+        qty: round3(r.qty),
+      });
+    }
+  }
+  for (const wo of workingOrders) {
+    if (wo.status === "Cancelled" || readFlow(wo).closedAt) continue;
+    for (const [sku, q] of netByWo.get(wo.docNo) || []) {
+      if (q <= EPS) continue;
+      const l = lineOf(sku);
+      l.inWork.push({ docNo: wo.docNo, productName: wo.productName, customerName: wo.customerName, stage: wo.stage, qty: round3(q) });
+      l.inWorkQty = round3(l.inWorkQty + q);
+    }
+  }
+
+  const sorted = [...lines.values()]
+    .filter((l) => l.stock > EPS || l.reservedBy.length > 0 || l.inWork.length > 0)
+    .map((l) => ({
+      ...l,
+      reservedBy: l.reservedBy.sort((a, b) => a.docNo.localeCompare(b.docNo)),
+      inWork: l.inWork.sort((a, b) => a.docNo.localeCompare(b.docNo)),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { lines: sorted };
 }
