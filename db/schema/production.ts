@@ -592,6 +592,10 @@ export const workOrderEvents = pgTable(
     palletCode: varchar("pallet_code", { length: 64 }),
     palletNumber: integer("pallet_number"),
     status: varchar("status", { length: 16 }),
+    /** "paper": copied from the work order passport by a manager or shop master; null: logged live. */
+    entrySource: varchar("entry_source", { length: 16 }),
+    /** Paper output reports: minutes the step ran in that shift (start to end on the sheet). */
+    runMinutes: integer("run_minutes"),
     /** Correction entries: the status the step was set to. */
     toStatus: varchar("to_status", { length: 16 }),
     createdBy: varchar("created_by", { length: 128 }),

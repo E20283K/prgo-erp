@@ -90,7 +90,12 @@ export function getStepTimeline(stepEvents: ShiftEvent[], now: number = Date.now
   const setupTo = runStartedAt ? ms(runStartedAt) : end;
   const runFrom = ms(runStartedAt);
   const setupMinutes = setupStartedAt ? Math.max(0, minutesBetween(setupFrom, setupTo) - downtimeIn(setupFrom, setupTo)) : 0;
-  const runMinutes = runStartedAt ? Math.max(0, minutesBetween(runFrom, end) - downtimeIn(runFrom, end)) : 0;
+  // Output copied from the passport carries the minutes the sheet gives (no live run to measure).
+  const paperRunMinutes = events
+    .filter((ev) => ev.type === "Run")
+    .reduce((s, ev) => s + (Number(ev.runMinutes) || 0), 0);
+  const runMinutes =
+    (runStartedAt ? Math.max(0, minutesBetween(runFrom, end) - downtimeIn(runFrom, end)) : 0) + paperRunMinutes;
 
   return {
     phase,
@@ -133,7 +138,7 @@ export function applyTimelineToStep(op: RouteStep, timeline: StepTimeline): Rout
     pausedAt: timeline.openDowntime?.occurredAt,
     downtimeMinutes: timeline.closedDowntimeMinutes,
     actualDurationMinutes:
-      timeline.phase === "finished" && (timeline.setupStartedAt || timeline.runStartedAt)
+      timeline.phase === "finished" && (timeline.setupStartedAt || timeline.runStartedAt || timeline.runMinutes > 0)
         ? timeline.setupMinutes + timeline.runMinutes
         : op.actualDurationMinutes,
   };

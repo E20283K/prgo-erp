@@ -19,6 +19,7 @@ import {
   Pencil,
   SlidersHorizontal, Clock,
   Boxes,
+  ScanBarcode,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +34,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { RouteStep, ShiftEvent } from "../types";
-import { plantClock } from "@/lib/shiftSchedule";
+import { plantClock, type ShiftInterval } from "@/lib/shiftSchedule";
+import { PaperFactDialog, type PaperFactSubmit } from "../dialogs/PaperFactDialog";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { resolveMachine } from "../utils/operationCost";
@@ -179,6 +181,9 @@ interface ShiftTimelineTabProps {
   onOpenPackaging?: () => void;
   /** How each step counts (unit, pieces per unit) from the order's spec and the step's machine. */
   profileOf?: (op: RouteStep) => CountingProfile;
+  /** Copies the passport's production sheet into the journal (managers and shop masters). */
+  onSavePaperFacts?: (data: PaperFactSubmit) => Promise<boolean>;
+  shiftSchedule?: ShiftInterval[];
 }
 
 export function ShiftTimelineTab({
@@ -202,7 +207,22 @@ export function ShiftTimelineTab({
   onDeleteEvent,
   onOpenPackaging,
   profileOf,
+  onSavePaperFacts,
+  shiftSchedule = [],
 }: ShiftTimelineTabProps) {
+  const [isPaperFactOpen, setIsPaperFactOpen] = useState(false);
+  const employees = useWorkspaceStore((st) => st.employees);
+  const operatorNames = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (employees || [])
+            .filter((e) => e.status !== "terminated" && e.fullName)
+            .map((e) => e.fullName)
+        )
+      ).sort((a, b) => a.localeCompare(b)),
+    [employees]
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [shiftFilter, setShiftFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -916,9 +936,9 @@ export function ShiftTimelineTab({
           />
           <KpiCell
             label="Vaqt"
-            value={selectedTimeline.hasTransitions ? formatMinutes(kpis.actualMinutes) : "—"}
+            value={selectedTimeline.hasTransitions && kpis.actualMinutes > 0 ? formatMinutes(kpis.actualMinutes) : "—"}
             valueClass={
-              selectedTimeline.hasTransitions && kpis.plannedMinutes > 0 && kpis.actualMinutes > kpis.plannedMinutes
+              selectedTimeline.hasTransitions && kpis.actualMinutes > 0 && kpis.plannedMinutes > 0 && kpis.actualMinutes > kpis.plannedMinutes
                 ? TONE_TEXT.poor
                 : undefined
             }
@@ -1010,6 +1030,19 @@ export function ShiftTimelineTab({
               </SelectContent>
             </Select>
 
+            {onSavePaperFacts && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsPaperFactOpen(true)}
+                className="h-7 text-xs flex items-center gap-1.5"
+              >
+                <ScanBarcode className="size-3.5" />
+                <span>Pasportdan kiritish</span>
+              </Button>
+            )}
+
             <Button
               type="button"
               variant="outline"
@@ -1078,6 +1111,15 @@ export function ShiftTimelineTab({
                           >
                             {effectiveShift}
                           </Badge>
+                          {ev.entrySource === "paper" && (
+                            <Badge
+                              variant="outline"
+                              className="text-[9px] px-1.5 py-0 h-4 text-muted-foreground"
+                              title="Ish pasportidan kiritilgan"
+                            >
+                              Qog&apos;oz
+                            </Badge>
+                          )}
                         </div>
                       </td>
 
@@ -1317,6 +1359,20 @@ export function ShiftTimelineTab({
             </DialogFooter>
           </DialogContent>
         </Dialog>
+      )}
+      {onSavePaperFacts && isPaperFactOpen && (
+        <PaperFactDialog
+          isOpen={isPaperFactOpen}
+          onOpenChange={setIsPaperFactOpen}
+          workOrderNo={workOrderNo}
+          operations={operations}
+          events={allEvents}
+          schedule={shiftSchedule}
+          operatorNames={operatorNames}
+          planOf={(op) => planOf(op, parseQtyString(op.qtyCompleted).target)}
+          unitOf={unitOf}
+          onSubmit={onSavePaperFacts}
+        />
       )}
     </TabsContent>
   );

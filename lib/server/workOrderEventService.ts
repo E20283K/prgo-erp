@@ -82,6 +82,14 @@ export async function syncStepFromJournal(workOrderId: string, opId: string) {
   const tl = getStepTimeline(events);
   const update: Partial<typeof workOrderOperations.$inferInsert> = {};
   if (tl.reportedGood > 0) update.completedQty = String(tl.reportedGood);
+  if (!tl.hasTransitions && tl.reportedGood > 0) {
+    // Output copied from the passport without times: the step is under way, though nobody pressed start.
+    const op = await db.query.workOrderOperations.findFirst({
+      where: and(eq(workOrderOperations.workOrderId, workOrderId), eq(workOrderOperations.id, opId)),
+      columns: { status: true },
+    });
+    if (op && ["pending", "Queued"].includes(op.status)) update.status = "In Progress";
+  }
   if (tl.hasTransitions) {
     update.status = PHASE_STATUS[tl.phase];
     const started = tl.setupStartedAt || tl.runStartedAt;
@@ -89,7 +97,7 @@ export async function syncStepFromJournal(workOrderId: string, opId: string) {
     update.completedAt = tl.finishedAt ? new Date(tl.finishedAt) : null;
     update.pausedAt = tl.openDowntime?.occurredAt ? new Date(tl.openDowntime.occurredAt) : null;
     update.downtimeMinutes = tl.closedDowntimeMinutes;
-    if (tl.phase === "finished" && started) update.actualDurationMinutes = tl.setupMinutes + tl.runMinutes;
+    if (tl.phase === "finished" && (started || tl.runMinutes > 0)) update.actualDurationMinutes = tl.setupMinutes + tl.runMinutes;
   }
   if (Object.keys(update).length === 0) return;
   await db
@@ -164,6 +172,8 @@ export function toShiftEvent(row: EventRow): ShiftEvent {
     toStatus: (row.toStatus as ShiftEvent["toStatus"]) || undefined,
     createdBy: row.createdBy || undefined,
     updatedBy: row.updatedBy || undefined,
+    entrySource: row.entrySource === "paper" ? "paper" : undefined,
+    runMinutes: row.runMinutes ?? undefined,
   };
 }
 
@@ -267,6 +277,8 @@ export async function saveWorkOrderEvent(
     palletNumber: int(input.palletNumber),
     status: input.status || null,
     toStatus: input.toStatus || null,
+    entrySource: input.entrySource === "paper" ? "paper" : existing?.entrySource ?? null,
+    runMinutes: type === "Run" ? int(input.runMinutes) : null,
   };
 
   if (existing) {

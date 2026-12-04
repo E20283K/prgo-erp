@@ -726,6 +726,10 @@ export interface ShiftEvent {
   toStatus?: RouteStep["status"];
   note: string;
   operator: string;
+  /** "paper": copied from the work order passport, not logged live. */
+  entrySource?: "paper";
+  /** Paper output report: minutes the step ran in that shift, from the sheet's start and end. */
+  runMinutes?: number;
   /** Shared kiosk: signed proof of the operator who identified with a PIN or badge (write-only). */
   operatorToken?: string;
   inputQty?: number;

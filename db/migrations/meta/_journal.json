@@ -260,6 +260,13 @@
       "when": 1796322828347,
       "tag": "0036_drop_warehouse_type",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796394451816,
+      "tag": "0037_paper_fact_entry",
+      "breakpoints": true
     }
   ]
 }

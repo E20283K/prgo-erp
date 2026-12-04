@@ -131,6 +131,7 @@ import { SAMPLE_OP_PREFIX, buildSampleRunSteps, isSampleEvent, moveSampleEvents 
 import type { WorkRateRecord } from "@/components/documents/work-rate/types";
 import { LogEventDialog } from "./dialogs/LogEventDialog";
 import { PalletReportDialog } from "./dialogs/PalletReportDialog";
+import type { PaperFactSubmit } from "./dialogs/PaperFactDialog";
 import { DowntimeLogDialog } from "./dialogs/DowntimeLogDialog";
 import { JobTicketDialog } from "./dialogs/JobTicketDialog";
 import { PackagingDialog } from "./dialogs/PackagingDialog";
@@ -3340,6 +3341,107 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
     addNotification({ title: "Bosqich yakunlandi", description: `#${op.stepNumber} ${op.name}`, severity: "success" });
   };
 
+  /**
+   * The passport's production sheet copied in by a manager or shop master: one output report per
+   * row (dated to the shift on the sheet, with its run minutes when the sheet gives start and end)
+   * and a finish for every step ticked as done. No run start is logged: nothing runs live, so no
+   * clock may keep ticking. Saved one by one, then the journal is reloaded from the server.
+   */
+  const handleSavePaperFacts = async (data: PaperFactSubmit): Promise<boolean> => {
+    const orderNo = getSavedOrderNo();
+    if (!orderNo) {
+      addNotification({ title: "Smena jurnaliga yozilmadi", description: "Avval buyurtmani saqlang.", severity: "error" });
+      return false;
+    }
+    const pad = (t: string) => (t.length === 4 ? `0${t}` : t);
+    const at = (time: string, nextDay = false) => {
+      const d = new Date(`${data.day}T${pad(time)}:00+05:00`);
+      if (nextDay) d.setUTCDate(d.getUTCDate() + 1);
+      return d;
+    };
+    const shiftStart = shiftSchedule.find((s) => s.name === data.shift)?.start || "08:00";
+    const stamp = Date.now();
+    const events: ShiftEvent[] = [];
+    const lastAt = new Map<string, number>();
+
+    data.rows.forEach((r, i) => {
+      const start = r.start ? at(r.start) : null;
+      // A night shift's end before its start falls on the next day.
+      const end = r.end ? at(r.end, Boolean(start && pad(r.end) < pad(r.start))) : null;
+      // Rows without times keep the sheet's order inside the shift.
+      const occurred = end || start || new Date(at(shiftStart).getTime() + i * 60000);
+      lastAt.set(r.opId, Math.max(lastAt.get(r.opId) || 0, occurred.getTime()));
+      const waste = r.makeReadyQty + r.defectQty;
+      events.push({
+        id: `e_p${stamp}_${i}`,
+        opId: r.opId,
+        type: "Run",
+        time: plantClock(occurred).time,
+        occurredAt: occurred.toISOString(),
+        shift: data.shift,
+        batchLabel: `Pasport · ${data.shift}`,
+        note: "Ish pasportidan",
+        operator: r.operator,
+        inputQty: r.inputQty || undefined,
+        qtySource: r.inputQty > 0 ? "counted" : "derived",
+        makeReadyQty: r.makeReadyQty,
+        defectQty: r.defectQty,
+        goodQty: r.goodQty,
+        wasteQty: waste > 0 ? waste : undefined,
+        runMinutes: start && end ? Math.round((end.getTime() - start.getTime()) / 60000) : undefined,
+        entrySource: "paper",
+      });
+    });
+    data.finish.forEach((opId, i) => {
+      const when = new Date(lastAt.has(opId) ? (lastAt.get(opId) as number) + 60000 : Date.now());
+      events.push({
+        id: `e_Finish_p${stamp}_${i}`,
+        opId,
+        type: "Finish",
+        time: plantClock(when).time,
+        occurredAt: when.toISOString(),
+        shift: data.shift,
+        note: "Bosqich yakunlandi (pasport)",
+        operator: "",
+        entrySource: "paper",
+      });
+    });
+
+    setShiftEvents((prev) => [...events, ...prev]);
+    const store = useWorkspaceStore.getState();
+    const failed: string[] = [];
+    for (const ev of events) {
+      const res = await store.saveWorkOrderEventAsync(orderNo, ev);
+      if (!res.success) failed.push(res.error || ev.id);
+    }
+    await syncJournalRef.current();
+
+    // Reported steps have no run start: they are under way all the same.
+    const reported = new Set(data.rows.map((r) => r.opId));
+    setOperations((prev) =>
+      prev.map((op) =>
+        reported.has(op.id) && (op.status === "Queued" || (op.status as string) === "pending")
+          ? { ...op, status: "In Progress" }
+          : op
+      )
+    );
+
+    if (failed.length > 0) {
+      addNotification({
+        title: "Pasport fakti to'liq saqlanmadi",
+        description: `${failed.length} ta yozuv saqlanmadi: ${failed[0]}`,
+        severity: "error",
+      });
+      return false;
+    }
+    addNotification({
+      title: "Pasport fakti saqlandi",
+      description: `${data.rows.length} ta qator${data.finish.length ? `, ${data.finish.length} ta bosqich yakunlandi` : ""}.`,
+      severity: "success",
+    });
+    return true;
+  };
+
   /** Manager's status fix: needs a reason and stays in the journal as its own entry. */
   const handleCorrectStep = (opId: string, toStatus: RouteStep["status"], reason: string) => {
     if (!reason.trim()) return;
@@ -4427,6 +4529,8 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
                 onCorrectStep={isOperator ? undefined : handleCorrectStep}
                 onDeleteEvent={handleDeleteShiftEvent}
                 piecesPerSheet={activePrintPlan.piecesPerSheet}
+                onSavePaperFacts={isOperator ? undefined : handleSavePaperFacts}
+                shiftSchedule={shiftSchedule}
               />
             )}
 
