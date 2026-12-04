@@ -2397,7 +2397,15 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
           )}
 
           {tab.isUnsaved && (
-            <span className="size-2 rounded-full bg-amber-500" title="O'zgarishlar saqlanmagan" />
+            <span
+              className="hidden sm:inline-flex items-center gap-1 shrink-0 text-[10px] font-medium text-amber-600 dark:text-amber-400"
+              title="O'zgarishlar saqlanmagan (Ctrl+S)"
+            >
+              <span className="size-3 rounded-[3px] border border-amber-500 bg-amber-500/15 inline-flex items-center justify-center">
+                <span className="h-0.5 w-1.5 rounded-full bg-amber-500" />
+              </span>
+              <span className="hidden lg:inline">Saqlanmagan</span>
+            </span>
           )}
         </div>
 
