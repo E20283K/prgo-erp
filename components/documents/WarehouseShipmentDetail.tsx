@@ -71,6 +71,25 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
@@ -108,7 +127,53 @@ import {
   X,
   BookmarkCheck,
   Ban,
+  MoreHorizontal,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
+
+const SHIPMENT_STEPS = ["Qoralama", "Band", "Qadoq", "Chiqim", "Yetkazildi"] as const;
+
+function shipmentStepIndex(status: WarehouseShipmentRecord["status"]): number {
+  switch (status) {
+    case "Reserved":
+    case "Picking":
+      return 1;
+    case "Packed":
+      return 2;
+    case "Dispatched":
+    case "In Transit":
+      return 3;
+    case "Delivered":
+      return 4;
+    default:
+      return 0;
+  }
+}
+
+function ShipmentStepper({ status }: { status: WarehouseShipmentRecord["status"] }) {
+  const current = shipmentStepIndex(status);
+  return (
+    <div className="hidden md:flex items-center gap-0.5 text-[10px] font-medium">
+      {SHIPMENT_STEPS.map((label, i) => (
+        <React.Fragment key={label}>
+          {i > 0 && <ChevronRight className="size-3 text-muted-foreground/50" />}
+          <span
+            className={cn(
+              "px-1.5 h-4 inline-flex items-center gap-1 rounded",
+              i < current && "text-muted-foreground",
+              i === current && "bg-foreground text-background",
+              i > current && "text-muted-foreground/50"
+            )}
+          >
+            {i < current && <Check className="size-2.5" />}
+            {label}
+          </span>
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
 
 const GridEditor = dynamic(
   () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
@@ -1946,7 +2011,36 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     saveShipmentInternal();
   };
 
+  const [showDispatchIssues, setShowDispatchIssues] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"cancel" | "storno" | null>(null);
+
+  const missingRecipient = !doc.customer?.trim();
+  const missingItems = !(doc.items || []).some((it) => (Number(it.shippedQty) || 0) > 0);
+  const missingCarrier =
+    doc.deliveryMode !== "self" && !doc.carrier?.trim();
+
+  const dispatchIssues = useMemo(() => {
+    const issues: string[] = [];
+    if (missingRecipient) issues.push("Qabul qiluvchi tanlanmagan");
+    if (missingItems) issues.push("Tovar yoki miqdor kiritilmagan");
+    if (missingCarrier) issues.push(doc.deliveryMode === "courier" ? "Kuryer tanlanmagan" : "Tashuvchi tanlanmagan");
+    return issues;
+  }, [missingRecipient, missingItems, missingCarrier, doc.deliveryMode]);
+
+  const issueRing = (missing: boolean) =>
+    showDispatchIssues && missing ? "rounded-md ring-1 ring-destructive ring-offset-1 ring-offset-background" : "";
+
   const handleDispatch = () => {
+    if (dispatchIssues.length > 0) {
+      setShowDispatchIssues(true);
+      toast.add({
+        title: "Chiqarib bo'lmaydi",
+        description: dispatchIssues.join(", "),
+        type: "error",
+      });
+      return;
+    }
+    setShowDispatchIssues(false);
     saveShipmentInternal("Dispatched");
   };
 
@@ -2203,6 +2297,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             </span>
           </div>
 
+          <span className={doc.status === "Cancelled" ? "inline-flex" : "inline-flex md:hidden"}>
           <Badge
             variant="outline"
             className={`text-[10px] px-1.5 py-0 h-4 font-medium flex items-center gap-1 ${
@@ -2234,6 +2329,8 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                 : "Qoralama"}
             </span>
           </Badge>
+          </span>
+          {doc.status !== "Cancelled" && <ShipmentStepper status={doc.status} />}
 
           {/* Shipment Type Indicator Badge */}
           <Badge
@@ -2350,20 +2447,6 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             <span>Chop etish</span>
           </Button>
 
-          {/* Thermal Sticker for 2910 accessories */}
-          {hasTradingItems && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setIsTradingLabelModalOpen(true)}
-              className="h-7 px-2 text-xs gap-1.5 border-border"
-              title="Aksessuarlar (2910) quti termo stikeri"
-            >
-              <QrCode className="size-3.5 text-muted-foreground" />
-              <span>Stiker (2910)</span>
-            </Button>
-          )}
-
           {/* Save Draft */}
           {!isLocked && (
             <Button
@@ -2377,39 +2460,60 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             </Button>
           )}
 
-          {/* Rezervni bo'shatib qoralamaga qaytarish */}
-          {isHolding && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => saveShipmentInternal("Draft")}
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1"
-              title="Rezervni bo'shatib, qoralamaga qaytarish"
-            >
-              <RotateCcw className="size-3" />
-              <span>Qoralama</span>
-            </Button>
-          )}
+          {/* Kam ishlatiladigan amallar */}
+          {(() => {
+            const canCancel = (doc.status === "Draft" || isHolding) && !isDraft;
+            const canStorno = doc.status === "Dispatched" || doc.status === "In Transit";
+            const hasDestructive = canCancel || canStorno;
+            if (!hasTradingItems && !isHolding && !hasDestructive) return null;
+            return (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground border border-border/50"
+                      aria-label="Boshqa amallar"
+                    >
+                      <MoreHorizontal className="size-3.5" />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="w-52">
+                  {hasTradingItems && (
+                    <DropdownMenuItem onClick={() => setIsTradingLabelModalOpen(true)}>
+                      <QrCode className="text-muted-foreground" />
+                      <span>Stiker</span>
+                    </DropdownMenuItem>
+                  )}
+                  {isHolding && (
+                    <DropdownMenuItem onClick={() => saveShipmentInternal("Draft")}>
+                      <RotateCcw className="text-muted-foreground" />
+                      <span>Qoralamaga qaytarish</span>
+                    </DropdownMenuItem>
+                  )}
+                  {hasDestructive && (hasTradingItems || isHolding) && <DropdownMenuSeparator />}
+                  {canCancel && (
+                    <DropdownMenuItem variant="destructive" onClick={() => setConfirmAction("cancel")}>
+                      <Ban />
+                      <span>Bekor qilish</span>
+                    </DropdownMenuItem>
+                  )}
+                  {canStorno && (
+                    <DropdownMenuItem variant="destructive" onClick={() => setConfirmAction("storno")}>
+                      <RotateCcw />
+                      <span>Storno</span>
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            );
+          })()}
 
-          {/* Bekor qilish (qoralama yoki rezerv holatidan) */}
-          {(doc.status === "Draft" || isHolding) && !isDraft && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                if (window.confirm(`${doc.id} chiqimi bekor qilinadi${isHolding ? ", band qilingan qoldiq bo'shatiladi" : ""}. Davom etilsinmi?`)) {
-                  saveShipmentInternal("Cancelled");
-                }
-              }}
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-red-600 gap-1"
-              title="Chiqimni bekor qilish"
-            >
-              <Ban className="size-3" />
-              <span>Bekor qilish</span>
-            </Button>
-          )}
+          <Separator orientation="vertical" className="h-4 mx-0.5" />
 
-          {/* Qoldiqni band qilish */}
+          {/* Keyingi bosqich (ixtiyoriy) */}
           {doc.status === "Draft" && (
             <Button
               size="sm"
@@ -2422,65 +2526,51 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               <span>Band qilish</span>
             </Button>
           )}
-
-          {/* Mark as Packed / Shipment Ready */}
-          {(doc.status === "Draft" || doc.status === "Reserved" || doc.status === "Picking") && (
+          {(doc.status === "Reserved" || doc.status === "Picking") && (
             <Button
               size="sm"
               variant="outline"
               onClick={() => saveShipmentInternal("Packed")}
-              className="h-7 px-2.5 text-xs gap-1.5 border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20"
+              className="h-7 px-2.5 text-xs gap-1.5 border-border"
             >
               <PackageCheck className="size-3.5" />
               <span>Tayyor yuk</span>
             </Button>
           )}
 
-          {/* Qayta ochish (bekor qilingandan) */}
-          {doc.status === "Cancelled" && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => saveShipmentInternal("Draft")}
-              className="h-7 px-2.5 text-xs gap-1.5 border-border"
-            >
-              <RotateCcw className="size-3.5" />
-              <span>Qayta ochish</span>
-            </Button>
-          )}
-
-          {/* Dispatch / Post Button */}
+          {/* Asosiy amal */}
           {(doc.status === "Draft" || isHolding) && (
-            <Button
-              size="sm"
-              onClick={handleDispatch}
-              className="h-7 px-3 text-xs gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-none"
-            >
-              <Send className="size-3.5" />
-              <span>Chiqarish</span>
-            </Button>
-          )}
-
-          {/* Revert Dispatched / In Transit back to Packed if dispatched by mistake */}
-          {(doc.status === "Dispatched" || doc.status === "In Transit") && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `${doc.id} chiqimi stornolanadi: qoldiq omborga qaytariladi, schet-faktura bekor qilinadi, savdo hujjati qoralamaga qaytadi. Hujjat "Qadoqlangan" (band qilingan) holatiga o'tadi. Davom etilsinmi?`
-                  )
-                ) {
-                  saveShipmentInternal("Packed");
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="sm"
+                    onClick={handleDispatch}
+                    className="h-7 px-3 text-xs gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-none"
+                  >
+                    <Send className="size-3.5" />
+                    <span>Chiqarish</span>
+                    {dispatchIssues.length > 0 && (
+                      <span className="ml-0.5 h-4 min-w-4 px-1 rounded bg-white/20 font-mono text-[10px] inline-flex items-center justify-center">
+                        {dispatchIssues.length}
+                      </span>
+                    )}
+                  </Button>
                 }
-              }}
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1"
-              title="Chiqimni bekor qilish: qoldiq omborga qaytariladi"
-            >
-              <RotateCcw className="size-3" />
-              <span>Storno</span>
-            </Button>
+              />
+              {dispatchIssues.length > 0 && (
+                <TooltipContent side="bottom" align="end" className="text-xs">
+                  <div className="flex flex-col gap-0.5">
+                    {dispatchIssues.map((issue) => (
+                      <span key={issue} className="flex items-center gap-1.5">
+                        <AlertTriangle className="size-3 shrink-0" />
+                        {issue}
+                      </span>
+                    ))}
+                  </div>
+                </TooltipContent>
+              )}
+            </Tooltip>
           )}
 
           {(doc.status === "Dispatched" || doc.status === "In Transit") && (
@@ -2491,6 +2581,17 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             >
               <Check className="size-3.5" />
               <span>Yetkazildi</span>
+            </Button>
+          )}
+
+          {doc.status === "Cancelled" && (
+            <Button
+              size="sm"
+              onClick={() => saveShipmentInternal("Draft")}
+              className="h-7 px-3 text-xs gap-1.5 font-medium shadow-none"
+            >
+              <RotateCcw className="size-3.5" />
+              <span>Qayta ochish</span>
             </Button>
           )}
 
@@ -2636,18 +2737,20 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                 : "Qabul qiluvchi"}
             </Label>
           </div>
-          <RecipientCombobox
-            value={doc.customer}
-            onChange={handleCustomerChange}
-            shipmentType={doc.shipmentType || "CustomerDelivery"}
-            customers={crmCustomers}
-            branches={branchList}
-            subcontractors={SUBCONTRACTORS}
-            vendors={vendorList}
-            productionQueue={productionQueue}
-            warehouseShipments={warehouseShipments}
-            disabled={isLocked}
-          />
+          <div className={issueRing(missingRecipient)}>
+            <RecipientCombobox
+              value={doc.customer}
+              onChange={handleCustomerChange}
+              shipmentType={doc.shipmentType || "CustomerDelivery"}
+              customers={crmCustomers}
+              branches={branchList}
+              subcontractors={SUBCONTRACTORS}
+              vendors={vendorList}
+              productionQueue={productionQueue}
+              warehouseShipments={warehouseShipments}
+              disabled={isLocked}
+            />
+          </div>
         </div>
       </div>
 
@@ -2799,7 +2902,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                           module: "warehouse",
                         });
                       }}
-                      className="w-[190px] sm:w-[220px] shrink-0"
+                      className={cn("w-[190px] sm:w-[220px] shrink-0", issueRing(missingCarrier))}
                       disabled={isLocked}
                     />
 
@@ -2871,7 +2974,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                   driverPhone={doc.driverPhone}
                   carriers={resolvedCarriers.filter((c) => c.type === "courier")}
                   onSelect={handleSelectCarrierProfile}
-                  className="w-[160px] shrink-0"
+                  className={cn("w-[160px] shrink-0", issueRing(missingCarrier))}
                   disabled={isLocked}
                 />
               </div>
@@ -2946,9 +3049,57 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             <Boxes className="size-3.5 text-muted-foreground" />
             <span>Tovarlar</span>
           </span>
-          <Badge variant="outline" className="text-[10px] py-0 px-1.5 h-4 bg-background font-mono">
+          <Badge
+            variant="outline"
+            className={cn(
+              "text-[10px] py-0 px-1.5 h-4 bg-background font-mono",
+              showDispatchIssues && missingItems && "border-destructive text-destructive"
+            )}
+          >
             {(doc.items || []).length} qator
           </Badge>
+
+          {!isLocked && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-6 px-2 text-[11px] gap-1 bg-background"
+                  >
+                    <Plus className="size-3" />
+                    <span>Qo&apos;shish</span>
+                    <ChevronDown className="size-3 text-muted-foreground" />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="start" className="w-60">
+                <DropdownMenuItem onClick={() => setIsFgPickerOpen(true)}>
+                  <PackageCheck className="text-emerald-600" />
+                  <span>Tayyor mahsulot</span>
+                  <DropdownMenuShortcut>F4</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setIsTradingPickerOpen(true)}>
+                  <ShoppingBag className="text-blue-600" />
+                  <span>Aksessuar</span>
+                  <DropdownMenuShortcut>F5</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setIsStockPickerOpen(true)}>
+                  <Boxes className="text-indigo-500" />
+                  <span>Material</span>
+                  <DropdownMenuShortcut>Shift+F4</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={handleAddLine}>
+                  <Plus className="text-muted-foreground" />
+                  <span>Bo&apos;sh qator</span>
+                  <DropdownMenuShortcut>Ins</DropdownMenuShortcut>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           {/* Attached Scanned Boxes Popover (Always accessible) */}
           <Popover>
@@ -3156,10 +3307,44 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             <div className="size-9 rounded bg-muted flex items-center justify-center text-muted-foreground mb-1.5">
               <Boxes className="size-4 opacity-60" />
             </div>
-            <p className="text-xs font-semibold text-foreground">Chiqim jadvali bo&apos;sh</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5 max-w-sm">
-              Shtrix-kod skanerlang (F2), tayyor mahsulot (F4), aksessuarlar (F5) yoki xomashyo (Shift+F4) qo&apos;shing
-            </p>
+            <p className="text-xs font-semibold text-foreground">Jadval bo&apos;sh</p>
+            {!isLocked && (
+              <div className="mt-2.5 flex items-center gap-1.5 pointer-events-auto">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsFgPickerOpen(true)}
+                  className="h-7 px-2.5 text-xs gap-1.5 bg-background"
+                >
+                  <PackageCheck className="size-3.5 text-emerald-600" />
+                  <span>Tayyor mahsulot</span>
+                  <kbd className="text-[10px] font-mono text-muted-foreground">F4</kbd>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsTradingPickerOpen(true)}
+                  className="h-7 px-2.5 text-xs gap-1.5 bg-background"
+                >
+                  <ShoppingBag className="size-3.5 text-blue-600" />
+                  <span>Aksessuar</span>
+                  <kbd className="text-[10px] font-mono text-muted-foreground">F5</kbd>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsStockPickerOpen(true)}
+                  className="h-7 px-2.5 text-xs gap-1.5 bg-background"
+                >
+                  <Boxes className="size-3.5 text-indigo-500" />
+                  <span>Material</span>
+                  <kbd className="text-[10px] font-mono text-muted-foreground">Shift+F4</kbd>
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -3417,6 +3602,36 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
           })),
         }}
       />
+
+      {/* ─── Bekor qilish / Storno tasdig'i ─── */}
+      <AlertDialog open={confirmAction !== null} onOpenChange={(open) => !open && setConfirmAction(null)}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-sm">
+              {confirmAction === "storno" ? "Chiqim stornolansinmi?" : "Chiqim bekor qilinsinmi?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-muted-foreground">
+              {confirmAction === "storno"
+                ? `${doc.id}: qoldiq omborga qaytadi, schet-faktura bekor qilinadi, savdo hujjati qoralamaga qaytadi. Hujjat "Qadoqlangan" holatiga o'tadi.`
+                : `${doc.id}${isHolding ? ": band qilingan qoldiq bo'shatiladi" : ""}.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="mt-3">
+            <AlertDialogCancel className="h-8 text-xs">Ortga</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                const action = confirmAction;
+                setConfirmAction(null);
+                saveShipmentInternal(action === "storno" ? "Packed" : "Cancelled");
+              }}
+              className="h-8 text-xs"
+            >
+              {confirmAction === "storno" ? "Storno" : "Bekor qilish"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* ─── Boshqa mijoz qutisini yo'naltirish (Cross-Customer Barcode Scan) Dialogi ─── */}
       <Dialog
