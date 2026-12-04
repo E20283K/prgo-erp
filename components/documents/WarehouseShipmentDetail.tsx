@@ -2302,6 +2302,16 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     setTabUnsaved(tab.id, true);
   };
 
+  // Toast updater ichida emas: StrictMode updater'ni ikki marta chaqiradi
+  const toggleScannerMode = () => {
+    const next = !scannerMode;
+    setScannerMode(next);
+    toast.add({
+      title: next ? "Skaner yoqildi" : "Skaner o'chirildi",
+      type: "info",
+    });
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (isLocked) return;
     if (e.key === "Insert") {
@@ -2312,15 +2322,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
       handleRemoveLine();
     } else if (e.key === "F2") {
       e.preventDefault();
-      setScannerMode((prev) => {
-        const next = !prev;
-        toast.add({
-          title: next ? "Skaner rejimi yoqildi" : "Skaner rejimi o'chirildi",
-          description: next ? "Skaner apparatdan o'qilgan qutilar avtomatik qabul qilinadi" : "Avtomatik skanerlash to'xtatildi",
-          type: "info",
-        });
-        return next;
-      });
+      toggleScannerMode();
     } else if (e.key === "F4" && !e.shiftKey) {
       e.preventDefault();
       setIsFgPickerOpen(true);
@@ -3156,16 +3158,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => {
-                setScannerMode((prev) => {
-                  const next = !prev;
-                  toast.add({
-                    title: next ? "Skaner yoqildi" : "Skaner o'chirildi",
-                    type: "info",
-                  });
-                  return next;
-                });
-              }}
+              onClick={toggleScannerMode}
               className={cn(
                 "h-7 px-2.5 text-xs gap-1.5 rounded-r-none cursor-pointer select-none",
                 scannerMode
