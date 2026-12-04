@@ -52,7 +52,7 @@ Maqsad: qog'ozbozlikni ko'paytirmaslik — yangi qog'oz yo'q, qayta terish minim
 
 ## Holat
 
-- Bajarildi: 1 (`entry_source`, migratsiya 0037), 2 (`PaperFactDialog`, Smena jurnalidagi tugma), 3, 4.
+- Bajarildi: 1 (`entry_source`, migratsiya 0037), 2 (`PaperFactDialog`, "Texnologik zanjir" sarlavhasidagi tugma), 3, 4.
   Qog'oz qatori "ish boshlandi" yozuvini yaratmaydi — jonli soat ishlamasligi uchun; Boshlash/Tugash
   berilsa, qatorning `run_minutes` maydoniga yoziladi va Tezlik/OEE/fakt vaqt shundan hisoblanadi.
 - Qoldi: 5 (material qoralamasi), 6 (huquq), 7 (kiosk), 8 ("Kiritilmagan" ro'yxati), shtrix-kod skaneri.

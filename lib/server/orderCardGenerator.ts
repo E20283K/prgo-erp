@@ -11,6 +11,7 @@ import { PAPER_TYPE_OPTIONS } from "@/lib/paperSpec";
 import { findPantoneByName, UNKNOWN_SPOT_HEX } from "@/lib/pantone-catalog";
 import { isSampleBomRow } from "@/components/documents/work-order/utils/sampleBom";
 import { getCompanyIdByCode } from "./crmService";
+import { parseShiftSchedule } from "@/lib/shiftSchedule";
 
 const DOC_SERVICE_URL = process.env.DOC_SERVICE_URL ?? "http://localhost:8000";
 const CARD_CACHE_DIR = path.join(process.cwd(), "public", "cache", "telegram", "order-cards");
@@ -66,6 +67,27 @@ export interface PassportOperation {
   operator?: string;
   plannedQty?: number;
   planUnit?: string;
+  /** Blank rows under the step for the shifts after the first, from its planned hours. */
+  spareRows?: number;
+}
+
+const MAX_SPARE_ROWS = 4;
+
+/** Length in hours of the plant's first shift (its branch working hours), 9 when none is set. */
+async function plantShiftHours(companyId?: string | null): Promise<number> {
+  if (!companyId) return 9;
+  const rows = await db
+    .select({ workingHours: branches.workingHours })
+    .from(branches)
+    .where(eq(branches.companyId, companyId))
+    .orderBy(asc(branches.createdAt));
+  const [first] = parseShiftSchedule(rows.find((r) => r.workingHours && r.workingHours.trim())?.workingHours);
+  const toMin = (t: string) => {
+    const [h, m] = t.split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  const minutes = (toMin(first.end) - toMin(first.start) + 1440) % 1440;
+  return minutes > 0 ? minutes / 60 : 9;
 }
 
 /**
@@ -88,6 +110,12 @@ export async function loadPassportRoute(order: any): Promise<PassportOperation[]
   const dims = (order.dimensions || {}) as Record<string, any>;
   const orderPieces = Number(order.quantity) || 0;
   const itemsPerSheet = Number(dims.impositionState?.summary?.itemsPerSheet) || 0;
+  const shiftHours = await plantShiftHours(order.companyId);
+  /** A step planned past one shift gets a row for each further shift (at least one, at most four). */
+  const sparesFor = (op: any) => {
+    const hours = Number(op.durationHours ?? op.duration) || 0;
+    return Math.min(MAX_SPARE_ROWS, Math.max(1, Math.ceil(hours / shiftHours) - 1));
+  };
 
   return ops.map((op, idx) => {
     const machine = resolveMachine({ machine: op.machineStr, machineId: op.machineId }, machines as any[]) as any;
@@ -97,6 +125,7 @@ export async function loadPassportRoute(order: any): Promise<PassportOperation[]
       name: op.name || "",
       machine: str(op.machineStr) || machine?.name || undefined,
       operator: str(op.operator),
+      spareRows: sparesFor(op),
     };
     // Packing counts finished pieces whatever the department
     if (PACKAGING_STEP_RE.test(op.name || "")) {
@@ -229,6 +258,7 @@ export function buildJobTicketPayload(
       operator: op.operator || "—",
       plannedQty: op.plannedQty,
       planUnit: op.planUnit,
+      spareRows: op.spareRows,
     })),
     materials: passportMaterials(order),
     customNote: customNote?.trim() || undefined,

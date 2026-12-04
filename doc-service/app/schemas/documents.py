@@ -95,6 +95,8 @@ class JobTicketOperationItem(BaseModel):
     # The step's plan in its own counting unit (sheets, metres or pieces), for the output report.
     plannedQty: Optional[float] = None
     planUnit: Optional[str] = None
+    # Blank rows under the step for the shifts after the first (from its planned hours).
+    spareRows: Optional[int] = None
 
 class PalletPassportItemData(BaseModel):
     id: Optional[str] = None

@@ -211,6 +211,8 @@ export function ShiftTimelineTab({
   shiftSchedule = [],
 }: ShiftTimelineTabProps) {
   const [isPaperFactOpen, setIsPaperFactOpen] = useState(false);
+  // The passport covers the whole route: offered only when there are production steps to fill in.
+  const canEnterPaperFacts = Boolean(onSavePaperFacts) && operations.some((op) => op.kind !== "packaging");
   const employees = useWorkspaceStore((st) => st.employees);
   const operatorNames = useMemo(
     () =>
@@ -512,7 +514,7 @@ export function ShiftTimelineTab({
         <div className="flex items-center justify-between gap-3 pb-2 border-b border-border/60">
           <div className="flex items-center gap-2">
             <Factory className="size-3.5 text-primary" />
-            <span className="text-xs font-bold text-foreground">
+            <span className="text-xs font-bold text-foreground whitespace-nowrap">
               Texnologik zanjir
             </span>
             <Badge variant="outline" className="font-mono text-[10px] h-4 px-1.5">
@@ -521,6 +523,18 @@ export function ShiftTimelineTab({
           </div>
 
           <div className="flex items-center gap-2.5">
+            {canEnterPaperFacts && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsPaperFactOpen(true)}
+                className="h-7 text-xs flex items-center gap-1.5"
+              >
+                <ScanBarcode className="size-3.5" />
+                <span>Pasportdan kiritish</span>
+              </Button>
+            )}
             <div className="w-24 sm:w-32 h-1.5 bg-muted rounded-full overflow-hidden">
               <div
                 className={cn(
@@ -1030,19 +1044,6 @@ export function ShiftTimelineTab({
               </SelectContent>
             </Select>
 
-            {onSavePaperFacts && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setIsPaperFactOpen(true)}
-                className="h-7 text-xs flex items-center gap-1.5"
-              >
-                <ScanBarcode className="size-3.5" />
-                <span>Pasportdan kiritish</span>
-              </Button>
-            )}
-
             <Button
               type="button"
               variant="outline"
@@ -1360,7 +1361,7 @@ export function ShiftTimelineTab({
           </DialogContent>
         </Dialog>
       )}
-      {onSavePaperFacts && isPaperFactOpen && (
+      {onSavePaperFacts && canEnterPaperFacts && isPaperFactOpen && (
         <PaperFactDialog
           isOpen={isPaperFactOpen}
           onOpenChange={setIsPaperFactOpen}

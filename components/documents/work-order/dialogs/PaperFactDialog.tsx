@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FieldCombobox } from "@/components/ui/field-combobox";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,6 +18,9 @@ import { getStepTimeline } from "../utils/stepTimeline";
 export interface PaperFactRow {
   key: string;
   opId: string;
+  /** Plant-clock day of the shift the row was written in, YYYY-MM-DD. */
+  day: string;
+  shift: NonNullable<ShiftEvent["shift"]>;
   input: string;
   makeReady: string;
   defect: string;
@@ -28,7 +32,7 @@ export interface PaperFactRow {
 }
 
 export interface PaperFactSubmit {
-  /** Plant-clock day of the shift, YYYY-MM-DD. */
+  /** The sheet's default day and shift (rows carry their own). */
   day: string;
   shift: NonNullable<ShiftEvent["shift"]>;
   rows: Array<PaperFactRow & { inputQty: number; makeReadyQty: number; defectQty: number; goodQty: number }>;
@@ -58,10 +62,13 @@ const TIME_RE = /^\d{1,2}:\d{2}$/;
 const fmt = (n: number) => n.toLocaleString("ru-RU");
 
 let rowSeq = 0;
-const blankRow = (opId: string, input = "", operator = ""): PaperFactRow => ({
+type Shift = NonNullable<ShiftEvent["shift"]>;
+const blankRow = (opId: string, day: string, shift: Shift, operator = ""): PaperFactRow => ({
   key: `r${++rowSeq}`,
   opId,
-  input,
+  day,
+  shift,
+  input: "",
   makeReady: "",
   defect: "",
   good: "",
@@ -89,9 +96,11 @@ export function PaperFactDialog({
   onSubmit,
 }: PaperFactDialogProps) {
   const steps = useMemo(() => operations.filter((op) => op.kind !== "packaging"), [operations]);
+  const operatorOptions = useMemo(() => operatorNames.map((n) => ({ value: n, label: n })), [operatorNames]);
   const today = plantClock(new Date()).day;
   const [day, setDay] = useState(today);
-  const [shift, setShift] = useState<NonNullable<ShiftEvent["shift"]>>("1-smena");
+  const [shift, setShift] = useState<Shift>("1-smena");
+  const shiftNames = (schedule.length > 0 ? schedule.map((s) => s.name) : ["1-smena"]) as Shift[];
   const [finish, setFinish] = useState<Record<string, boolean>>({});
   const [finishTouched, setFinishTouched] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
@@ -109,7 +118,7 @@ export function PaperFactDialog({
 
   // Mounted only while open, so every open starts a fresh sheet: one empty row per open step.
   const [rows, setRows] = useState<PaperFactRow[]>(() =>
-    steps.filter((op) => !isFinished(op)).map((op) => blankRow(op.id, "", op.operator || ""))
+    steps.filter((op) => !isFinished(op)).map((op) => blankRow(op.id, today, "1-smena", op.operator || ""))
   );
 
   const rowGood = (r: PaperFactRow) =>
@@ -159,7 +168,19 @@ export function PaperFactDialog({
   const addRow = (op: RouteStep) =>
     setRows((prev) => {
       const last = [...prev].reverse().find((r) => r.opId === op.id);
-      const row = blankRow(op.id, "", last?.operator || op.operator || "");
+      // The next shift's row: the shift after the step's last row (never past today).
+      const row = blankRow(op.id, day, shift, last?.operator || op.operator || "");
+      if (last) {
+        const idx = shiftNames.indexOf(last.shift);
+        if (idx >= 0 && idx < shiftNames.length - 1) row.shift = shiftNames[idx + 1];
+        else {
+          const next = new Date(`${last.day}T00:00:00Z`);
+          next.setUTCDate(next.getUTCDate() + 1);
+          const nextDay = next.toISOString().slice(0, 10);
+          row.day = nextDay > today ? last.day : nextDay;
+          row.shift = shiftNames[0];
+        }
+      }
       const at = prev.lastIndexOf(last as PaperFactRow);
       if (at < 0) return [...prev, row];
       return [...prev.slice(0, at + 1), row, ...prev.slice(at + 1)];
@@ -169,11 +190,11 @@ export function PaperFactDialog({
 
   const handleSubmit = async () => {
     setError("");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return setError("Sanani kiriting.");
     const withInput = resolved.touched.map((r) => ({ ...r, input: String(num(r.input)) }));
     for (const r of withInput) {
       const op = steps.find((o) => o.id === r.opId);
       const label = op ? `#${op.stepNumber} ${op.name}` : "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.day) || r.day > today) return setError(`${label}: sana noto'g'ri.`);
       if ((filled(r.start) && !TIME_RE.test(r.start)) || (filled(r.end) && !TIME_RE.test(r.end)))
         return setError(`${label}: vaqt SS:DD ko'rinishida bo'lsin.`);
       if (rowGood(r) <= 0 && num(r.makeReady) + num(r.defect) <= 0) return setError(`${label}: chiqish kiritilmagan.`);
@@ -209,7 +230,7 @@ export function PaperFactDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[1080px]! w-[96vw] p-0 gap-0">
+      <DialogContent className="sm:max-w-[1080px]! w-[96vw] p-0 gap-0 grid-cols-[minmax(0,1fr)]">
         <DialogHeader className="px-4 py-2.5 border-b border-border flex-row items-center gap-2 space-y-0">
           <ScanBarcode className="size-4 text-muted-foreground" />
           <DialogTitle className="text-sm font-semibold">Pasport fakti</DialogTitle>
@@ -222,11 +243,22 @@ export function PaperFactDialog({
               type="date"
               value={day}
               max={today}
-              onChange={(e) => setDay(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setRows((prev) => prev.map((r) => (r.day === day ? { ...r, day: next } : r)));
+                setDay(next);
+              }}
               className="h-7 w-36 text-xs"
             />
-            <Select value={shift} onValueChange={(v) => v && setShift(v as typeof shift)}>
-              <SelectTrigger className="h-7 w-40 text-xs">
+            <Select
+              value={shift}
+              onValueChange={(v) => {
+                if (!v) return;
+                setRows((prev) => prev.map((r) => (r.day === day && r.shift === shift ? { ...r, shift: v as Shift } : r)));
+                setShift(v as Shift);
+              }}
+            >
+              <SelectTrigger className="h-7 w-44 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -242,7 +274,7 @@ export function PaperFactDialog({
         </DialogHeader>
 
         <div className="max-h-[65vh] overflow-auto">
-          <table className="w-full text-xs border-collapse">
+          <table className="w-full min-w-[1040px] text-xs border-collapse">
             <thead className="sticky top-0 bg-muted/60 backdrop-blur-none z-10">
               <tr className="text-[11px] text-muted-foreground">
                 <th className="text-left font-medium px-3 py-1.5">Operatsiya</th>
@@ -296,7 +328,7 @@ export function PaperFactDialog({
                     </tr>
                     {saved.map((ev) => (
                       <tr key={ev.id} className="text-muted-foreground border-t border-border/50">
-                        <td className="px-3 py-1 pl-8 font-mono">
+                        <td className="px-3 py-1 pl-8 font-mono whitespace-nowrap">
                           {ev.occurredAt ? plantClock(new Date(ev.occurredAt)).day.slice(5).split("-").reverse().join(".") : ""}
                           {ev.shift ? ` · ${ev.shift}` : ""}
                         </td>
@@ -317,9 +349,28 @@ export function PaperFactDialog({
                         const mismatch = filled(r.good) && filled(effective.input) && num(r.good) !== auto;
                         return (
                           <tr key={r.key} className="border-t border-border/50">
-                            <td className="px-3 py-1 pl-8 text-muted-foreground">
-                              <span className="font-mono">
-                                {day.slice(5).split("-").reverse().join(".")} · {shift}
+                            <td className="px-3 py-1 pl-8 text-muted-foreground whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 align-middle">
+                                <Input
+                                  type="date"
+                                  value={r.day}
+                                  max={today}
+                                  onChange={(e) => update(r.key, { day: e.target.value })}
+                                  aria-label="Smena sanasi"
+                                  className="h-7 w-[118px] px-1.5 text-xs"
+                                />
+                                <Select value={r.shift} onValueChange={(v) => v && update(r.key, { shift: v as Shift })}>
+                                  <SelectTrigger className="h-7 w-[96px] text-xs" aria-label="Smena">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {shiftNames.map((n) => (
+                                      <SelectItem key={n} value={n} className="text-xs">
+                                        {n}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
                               </span>
                               {opRows.length > 1 && (
                                 <button
@@ -387,12 +438,15 @@ export function PaperFactDialog({
                               />
                             </td>
                             <td className="px-1 py-1">
-                              <Input
-                                list="paper-fact-operators"
+                              <FieldCombobox
                                 value={r.operator}
+                                onChange={(val) => update(r.key, { operator: val })}
+                                options={operatorOptions}
+                                allowCustom
                                 placeholder="Operator"
-                                onChange={(e) => update(r.key, { operator: e.target.value })}
-                                className="h-7 px-1.5 text-xs"
+                                searchPlaceholder="Qidirish..."
+                                className="h-7 text-xs"
+                                popoverClassName="w-64"
                               />
                             </td>
                             <td />
@@ -418,14 +472,9 @@ export function PaperFactDialog({
               })}
             </tbody>
           </table>
-          <datalist id="paper-fact-operators">
-            {operatorNames.map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
         </div>
 
-        <DialogFooter className="px-4 py-2.5 border-t border-border flex-row items-center sm:justify-between gap-2">
+        <DialogFooter className="m-0 px-4 py-2.5 border-t border-border flex-row items-center sm:justify-between gap-2">
           <span className={cn("text-xs pl-1", error ? "text-destructive" : "text-muted-foreground")}>
             {error || "Kulrang raqam — avto hisob"}
           </span>

@@ -3354,23 +3354,28 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
       return false;
     }
     const pad = (t: string) => (t.length === 4 ? `0${t}` : t);
-    const at = (time: string, nextDay = false) => {
-      const d = new Date(`${data.day}T${pad(time)}:00+05:00`);
+    // Each row is dated to its own day and shift on the sheet.
+    const at = (day: string, time: string, nextDay = false) => {
+      const d = new Date(`${day}T${pad(time)}:00+05:00`);
       if (nextDay) d.setUTCDate(d.getUTCDate() + 1);
       return d;
     };
-    const shiftStart = shiftSchedule.find((s) => s.name === data.shift)?.start || "08:00";
+    const shiftStart = (name: string) => shiftSchedule.find((s) => s.name === name)?.start || "08:00";
+    const lastShift = new Map<string, ShiftEvent["shift"]>();
     const stamp = Date.now();
     const events: ShiftEvent[] = [];
     const lastAt = new Map<string, number>();
 
     data.rows.forEach((r, i) => {
-      const start = r.start ? at(r.start) : null;
+      const start = r.start ? at(r.day, r.start) : null;
       // A night shift's end before its start falls on the next day.
-      const end = r.end ? at(r.end, Boolean(start && pad(r.end) < pad(r.start))) : null;
+      const end = r.end ? at(r.day, r.end, Boolean(start && pad(r.end) < pad(r.start))) : null;
       // Rows without times keep the sheet's order inside the shift.
-      const occurred = end || start || new Date(at(shiftStart).getTime() + i * 60000);
-      lastAt.set(r.opId, Math.max(lastAt.get(r.opId) || 0, occurred.getTime()));
+      const occurred = end || start || new Date(at(r.day, shiftStart(r.shift)).getTime() + i * 60000);
+      if (occurred.getTime() >= (lastAt.get(r.opId) || 0)) {
+        lastAt.set(r.opId, occurred.getTime());
+        lastShift.set(r.opId, r.shift);
+      }
       const waste = r.makeReadyQty + r.defectQty;
       events.push({
         id: `e_p${stamp}_${i}`,
@@ -3378,8 +3383,8 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
         type: "Run",
         time: plantClock(occurred).time,
         occurredAt: occurred.toISOString(),
-        shift: data.shift,
-        batchLabel: `Pasport · ${data.shift}`,
+        shift: r.shift,
+        batchLabel: `Pasport · ${r.shift}`,
         note: "Ish pasportidan",
         operator: r.operator,
         inputQty: r.inputQty || undefined,
@@ -3400,7 +3405,7 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
         type: "Finish",
         time: plantClock(when).time,
         occurredAt: when.toISOString(),
-        shift: data.shift,
+        shift: lastShift.get(opId) || data.shift,
         note: "Bosqich yakunlandi (pasport)",
         operator: "",
         entrySource: "paper",

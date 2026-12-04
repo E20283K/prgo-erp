@@ -254,10 +254,13 @@ SAMPLE_STATUS = {
     "revision_requested": ("QAYTA ISHLASH", True, "#dc2626"),
 }
 
+# Same order as the ERP's passport fact entry; one row per step and shift ("Sana · Smena" says which).
 REPORT_OP_COLS = [
-    ("№", 7), ("OPERATSIYA / DASTGOH", 43), ("REJA", 17), ("KIRISH", 15), ("PRILADKA", 15),
-    ("BRAK", 14), ("CHIQISH", 15), ("BOSHLASH", 14), ("TUGASH", 14), ("OPERATOR", 23), ("IMZO", 15),
+    ("№", 7), ("OPERATSIYA / DASTGOH", 34), ("SANA · SMENA", 17), ("REJA", 16), ("KIRISH", 15),
+    ("PRILADKA", 15), ("BRAK", 13), ("CHIQISH", 15), ("BOSHLASH", 13), ("TUGASH", 12), ("OPERATOR", 21),
+    ("IMZO", 14),
 ]
+PACKAGING_STEP_RE = re.compile(r"qadoq|upakov|pack", re.IGNORECASE)
 REPORT_PLATE_COLS = [
     ("№", 8), ("MODEL", 58), ("O'LCHAM", 36), ("JOY", 18), ("BUYURTMA", 24), ("REJA CHIQISH", 26), ("FARQ", 22),
 ]
@@ -1229,6 +1232,22 @@ def generate_job_ticket_pdf(req: JobTicketPdfRequest):
             return ""
         return f"{sample_qty} {op.planUnit or unit}" if sample_qty else ""
 
+    def is_packaging(op) -> bool:
+        return (getattr(op, "kind", None) == "packaging") or bool(PACKAGING_STEP_RE.search(op.name or ""))
+
+    def mass_rows(max_spare: Optional[int] = None) -> List[Dict[str, Any]]:
+        """Mass-run steps, each with blank rows for its further shifts; packing is counted in boxes."""
+        rows: List[Dict[str, Any]] = []
+        for op in ops_all:
+            rows.append({"kind": "op", "op": op, "plan": mass_plan(op)})
+            if is_packaging(op):
+                continue
+            spares = max(1, int(op.spareRows or 1))
+            if max_spare is not None:
+                spares = min(spares, max_spare)
+            rows += [{"kind": "spare", "op": op}] * spares
+        return rows
+
     # Until the sample is approved the route is printed twice: the sample run, then the mass run
     sample_block = sample_on and sample_status != "approved"
     route_rows: List[Dict[str, Any]] = []
@@ -1243,9 +1262,9 @@ def generate_job_ticket_pdf(req: JobTicketPdfRequest):
         route_rows += [{"kind": "op", "op": op, "plan": sample_plan(op)} for op in ops_all] or blank_rows
         route_rows.append({"kind": "banner", "color": "#1d4ed8",
                            "text": f"TIRAJ • {net_qty:,} {unit}".replace(",", " ") + " • namuna tasdiqlangandan keyin"})
-        route_rows += [{"kind": "op", "op": op, "plan": mass_plan(op)} for op in ops_all] or blank_rows
+        route_rows += [dict(r, block="mass") for r in mass_rows()] or blank_rows
     else:
-        route_rows += [{"kind": "op", "op": op, "plan": mass_plan(op)} for op in ops_all]
+        route_rows += [dict(r, block="mass") for r in mass_rows()]
 
     plate_rows: List[Dict[str, Any]] = []
     for p_idx, plate in enumerate(plates_data):
@@ -1332,6 +1351,25 @@ def generate_job_ticket_pdf(req: JobTicketPdfRequest):
         return h + REPORT_SIGN_H
 
     avail2 = REPORT_BOTTOM_MM - REPORT_TOP_MM
+
+    def fits_readable(rows_n: int) -> bool:
+        for s in (1.0, 0.9, 0.8, 0.7, 0.62):
+            o_h, m_h, p_h = max(5.0, REPORT_OP_ROW_H * s), max(5.0, REPORT_MAT_ROW_H * s), max(4.2, 5.4 * s)
+            if page2_height(o_h, m_h, p_h, REPORT_MAT_BLANK_ROWS, plate_rows, rows_n, len(mats_all)) <= avail2:
+                return True
+        return False
+
+    # Spare shift rows give way first (down to one per step, then none): a step must never drop off
+    # the sheet for them.
+    if any(r["kind"] == "spare" for r in route_rows) and not fits_readable(len(route_rows)):
+        head = [r for r in route_rows if r.get("block") != "mass"]
+        for cap in (3, 2, 1, 0):
+            trimmed = head + [dict(r, block="mass") for r in mass_rows(cap)]
+            if cap == 0:
+                trimmed = [r for r in trimmed if r["kind"] != "spare"]
+            route_rows = trimmed
+            if fits_readable(len(route_rows)):
+                break
     n_ops, n_mats, plates_shown = len(route_rows), len(mats_all), plate_rows
     for s in (1.0, 0.9, 0.8, 0.7, 0.62, 0.55):
         op_h, mat_h, pl_h = max(5.0, REPORT_OP_ROW_H * s), max(5.0, REPORT_MAT_ROW_H * s), max(4.2, 5.4 * s)
@@ -1442,16 +1480,20 @@ def generate_job_ticket_pdf(req: JobTicketPdfRequest):
         if row["kind"] == "banner":
             return (row["text"], True, row["color"]) if ci == 1 else None
         op = row["op"]
-        if ci == 2:
+        if row["kind"] == "spare":
+            return (f"{op.stepNumber} davomi", False, "#94a3b8") if ci == 1 else None
+        if ci == 3:
             return (row["plan"], True, "#0f172a") if row["plan"] else None
         if ci == 0:
             return (str(op.stepNumber), True, "#475569")
         if ci == 1:
             machine = op.machine if op.machine and op.machine != "—" else ""
+            if is_packaging(op):
+                machine = "qutilar bo'yicha"
             if machine and op_h >= 7.0:
                 return [(op.name, True, "#0f172a"), (machine, False, "#64748b")]
             return (f"{op.name} • {machine}" if machine else op.name, True, "#0f172a")
-        if ci == 9 and op.operator and op.operator != "—":
+        if ci == 10 and op.operator and op.operator != "—":
             return (op.operator, False, "#334155")
         return None
 
