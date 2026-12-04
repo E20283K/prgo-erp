@@ -40,6 +40,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { PickFinishedGoodsDialog } from "@/components/documents/warehouse/dialogs/PickFinishedGoodsDialog";
 import { PickTradingCatalogDialog } from "@/components/documents/warehouse/dialogs/PickTradingCatalogDialog";
 import { DispatchManifestDialog } from "@/components/documents/warehouse/dialogs/DispatchManifestDialog";
+import { ShipmentWaybillDialog } from "@/components/documents/warehouse/dialogs/ShipmentWaybillDialog";
 import { TradingPackageLabelModal } from "@/components/documents/trading/TradingPackageLabelModal";
 import { PackageCheck } from "lucide-react";
 import {
@@ -3424,161 +3425,15 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
         </div>
       </div>
 
-      {/* ─── Printable Waybill Dialog (Tovar-transport yuk xati) ─── */}
-      <Dialog open={isPrintModalOpen} onOpenChange={setIsPrintModalOpen}>
-        <DialogContent className="sm:max-w-[700px] p-0 overflow-hidden border border-border shadow-2xl">
-          <DialogHeader className="p-4 pr-10 bg-muted/40 border-b border-border flex flex-row items-center justify-between">
-            <div>
-              <DialogTitle className="text-sm font-bold flex items-center gap-2">
-                <Truck className="size-4 text-blue-600" />
-                <span>
-                  {doc.shipmentType === "BranchTransfer"
-                    ? "FILIALLARARO YUK XATI"
-                    : doc.shipmentType === "Outsourcing"
-                    ? "SUBPUDRAT YUK XATI"
-                    : "TOVAR-TRANSPORT YUK XATI"}
-                </span>
-              </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Chop etish va haydovchi/qabul qiluvchi imzolashi uchun rasmiy yo'l hujjati
-              </DialogDescription>
-            </div>
-          </DialogHeader>
-
-          {/* Printable Document Sheet Preview */}
-          <div className="p-6 bg-white text-zinc-950 font-sans text-xs space-y-4 max-h-[70vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b pb-3">
-              <div>
-                <h1 className="text-base font-black tracking-tight uppercase">
-                  {activeCompany?.name || activeCompany?.legalName || doc.companyName || "PRINTGOO POLIGRAFIYA MCHJ"}
-                </h1>
-                <p className="text-[11px] text-zinc-600">
-                  {activeCompany?.address || "Toshkent sh., Chilonzor tumani, Sanoat hududi 12"}
-                </p>
-                <p className="text-[11px] text-zinc-600 font-mono">
-                  Tel: {activeCompany?.phone || "+998 71 200-00-00"} | STIR: {activeCompany?.inn || "305841920"}
-                  {activeCompany?.bankName ? ` | Bank: ${activeCompany.bankName}` : ""}
-                </p>
-              </div>
-              <div className="text-right">
-                <div className="text-xs font-bold font-mono">Hujjat № {doc.id}</div>
-                <div className="text-[11px] text-zinc-600 font-mono">Sana: {doc.date}</div>
-                <div className="text-[10px] text-zinc-500 font-mono">Yuk xati: {doc.trackingNo || doc.id}</div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 text-[11px] p-2.5 rounded bg-zinc-50 border border-zinc-200">
-              <div>
-                <p><b className="text-zinc-700">Chiqaruvchi tashkilot:</b> <span className="font-semibold text-zinc-900">{activeCompany?.name || doc.companyName || "Asosiy korxona"}</span></p>
-                <p><b className="text-zinc-700">Jismoniy ombor:</b> {warehouseLabel}</p>
-                <p><b className="text-zinc-700">Tashuvchi:</b> {doc.carrier}</p>
-                <p><b className="text-zinc-700">Haydovchi:</b> {doc.driverName} ({doc.vehicleNo}) {doc.driverPhone && doc.driverPhone !== "—" ? `• Tel: ${doc.driverPhone}` : ""}</p>
-              </div>
-              <div>
-                <p><b className="text-zinc-700">Qabul qiluvchi mijoz:</b> <span className="font-semibold text-zinc-900">{doc.customer}</span></p>
-                {doc.recipientName && (
-                  <p><b className="text-zinc-700">Yuk oluvchi:</b> {doc.recipientName}{doc.recipientPhone ? ` • Tel: ${doc.recipientPhone}` : ""}</p>
-                )}
-                {doc.deliveryAddress && <p><b className="text-zinc-700">Manzil:</b> {doc.deliveryAddress}</p>}
-                <p><b className="text-zinc-700">Buyurtma / Asos:</b> {doc.workOrder}</p>
-                <p><b className="text-zinc-700">Ishonchnoma:</b> {doc.powerOfAttorney || "Talab etilmaydi (Firma yetkazmasi)"}</p>
-              </div>
-            </div>
-
-            {/* Table */}
-            <table className="w-full text-left border-collapse border border-zinc-300 text-[11px]">
-              <thead>
-                <tr className="bg-zinc-100 border-b border-zinc-300">
-                  <th className="p-1.5 border-r border-zinc-300 w-8 text-center">№</th>
-                  <th className="p-1.5 border-r border-zinc-300">Mahsulot / Xomashyo nomi</th>
-                  <th className="p-1.5 border-r border-zinc-300 w-20 text-right">Miqdori</th>
-                  <th className="p-1.5 border-r border-zinc-300 w-14 text-center">Birligi</th>
-                  <th className="p-1.5 border-r border-zinc-300 w-20 text-right">Narxi</th>
-                  <th className="p-1.5 border-r border-zinc-300 w-24 text-right">Summasi</th>
-                  <th className="p-1.5 border-r border-zinc-300 w-16 text-center">Qadoq</th>
-                  <th className="p-1.5 text-center w-20">Joylashuvi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(doc.items || []).map((it, idx) => {
-                  const uPrice = Number(it.unitPrice) || 0;
-                  const rowSum = Number(it.totalPrice) || ((Number(it.shippedQty) || 0) * uPrice);
-                  return (
-                    <tr key={it.id} className="border-b border-zinc-200">
-                      <td className="p-1.5 border-r border-zinc-200 text-center font-mono">{idx + 1}</td>
-                      <td className="p-1.5 border-r border-zinc-200 font-medium">{it.name}</td>
-                      <td className="p-1.5 border-r border-zinc-200 text-right font-mono font-bold">
-                        {Number(it.shippedQty).toLocaleString()}
-                      </td>
-                      <td className="p-1.5 border-r border-zinc-200 text-center">{it.unit}</td>
-                      <td className="p-1.5 border-r border-zinc-200 text-right font-mono">
-                        {uPrice > 0 ? uPrice.toLocaleString() : "—"}
-                      </td>
-                      <td className="p-1.5 border-r border-zinc-200 text-right font-mono font-semibold">
-                        {rowSum > 0 ? rowSum.toLocaleString() : "—"}
-                      </td>
-                      <td className="p-1.5 border-r border-zinc-200 text-center font-mono">{it.packageCount || 1} quti</td>
-                      <td className="p-1.5 text-center font-mono text-[10px]">{it.palletNo || "-"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="bg-zinc-50 font-bold border-t border-zinc-300">
-                  <td colSpan={2} className="p-1.5 text-right border-r border-zinc-300">Jami:</td>
-                  <td className="p-1.5 text-right font-mono text-blue-700">{totalShippedQty.toLocaleString()}</td>
-                  <td className="p-1.5 text-center">{doc.unit}</td>
-                  <td className="p-1.5 text-center font-mono text-zinc-500">—</td>
-                  <td className="p-1.5 text-right font-mono text-blue-700">{totalAmount.toLocaleString()}</td>
-                  <td className="p-1.5 text-center font-mono">{totalPackages} quti</td>
-                  <td className="p-1.5 text-center font-mono text-[10px]">{doc.grossWeightKg} kg</td>
-                </tr>
-              </tfoot>
-            </table>
-
-            {/* Signature section */}
-            <div className="pt-6 grid grid-cols-2 gap-8 text-[11px]">
-              <div className="space-y-6">
-                <div>
-                  <p className="font-semibold">Topshirdi (Ombor mudiri):</p>
-                  <p className="text-zinc-600">D. Karimov ___________________</p>
-                </div>
-                <div className="text-[10px] text-zinc-400">M.O'. (Muhr o'rni)</div>
-              </div>
-              <div className="space-y-6">
-                <div>
-                  <p className="font-semibold">Qabul qildi (Haydovchi / Vakil):</p>
-                  <p className="text-zinc-600">{doc.driverName ? doc.driverName.split(" ")[0] : "Haydovchi"} ___________________</p>
-                </div>
-                <div className="text-[10px] text-zinc-400">Imzo & Qabul vaqti: ____________</div>
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter className="mx-0 mb-0 p-3 bg-muted/40 border-t border-border flex items-center justify-between sm:justify-between">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsPrintModalOpen(false)}
-              className="h-8 text-xs"
-            >
-              Bekor qilish
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                window.print();
-              }}
-              className="bg-blue-600 hover:bg-blue-700 text-white h-8 text-xs gap-1.5"
-            >
-              <Printer className="size-3.5" />
-              <span>Chop etish (Ctrl+P)</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* ─── Yuk xati (PDF) ─── */}
+      <ShipmentWaybillDialog
+        open={isPrintModalOpen}
+        onOpenChange={setIsPrintModalOpen}
+        doc={doc}
+        company={activeCompany}
+        warehouseLabel={warehouseLabel}
+        shipmentTypeLabel={shipmentTypeLabel(doc.shipmentType)}
+      />
 
       {/* ─── Ombordan xomashyo tanlash Dialogi (F4 yoki Kontekst Menyu) ─── */}
       <StockMaterialDialog
