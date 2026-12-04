@@ -2007,13 +2007,16 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
       });
     } else {
       const message = res?.error || "Serverga ma'lumotlarni saqlashda xatolik yuz berdi. Iltimos qayta urinib ko'ring.";
-      toast.add({
-        title: status === "Dispatched" ? "Chiqarib bo'lmadi" : "Saqlashda xatolik",
-        description: message,
-        type: "error",
-      });
+      // addNotification xatolarni o'zi toast qilib ko'rsatadi: alohida toast.add takror chiqaradi
       addNotification({
-        title: status === "Dispatched" ? "Chiqarib bo'lmadi" : "Saqlashda xatolik",
+        title:
+          status === "Dispatched"
+            ? "Chiqarib bo'lmadi"
+            : status === "Reserved"
+            ? "Band qilib bo'lmadi"
+            : status === "Packed"
+            ? "Tayyor yuk qilib bo'lmadi"
+            : "Saqlashda xatolik",
         description: message,
         severity: "error",
       });
