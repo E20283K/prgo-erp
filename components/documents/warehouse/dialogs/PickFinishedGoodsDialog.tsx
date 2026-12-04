@@ -158,7 +158,7 @@ export function PickFinishedGoodsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl p-0 gap-0 border-border bg-card">
         {/* Header */}
-        <DialogHeader className="px-4 py-3 border-b border-border bg-muted/30 flex flex-row items-center justify-between">
+        <DialogHeader className="pl-4 pr-10 py-3 border-b border-border bg-muted/30 flex flex-row items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded bg-blue-600/10 flex items-center justify-center shrink-0">
               <PackageCheck className="size-4 text-blue-600" />
@@ -359,7 +359,7 @@ export function PickFinishedGoodsDialog({
         </div>
 
         {/* Footer */}
-        <DialogFooter className="px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between">
+        <DialogFooter className="mx-0 mb-0 px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between">
           <Button
             variant="outline"
             size="sm"

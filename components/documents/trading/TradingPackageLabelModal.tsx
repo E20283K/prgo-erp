@@ -46,7 +46,7 @@ export function TradingPackageLabelModal({
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md p-0 gap-0 border border-border bg-card overflow-hidden">
-        <DialogHeader className="px-4 py-3 border-b border-border bg-muted/20 flex flex-row items-center justify-between">
+        <DialogHeader className="pl-4 pr-10 py-3 border-b border-border bg-muted/20 flex flex-row items-center justify-between">
           <DialogTitle className="text-xs font-semibold text-foreground flex items-center gap-2">
             <QrCode className="size-4 text-blue-600" />
             <span>Aksessuarlar stikeri (Markirovka)</span>
@@ -160,7 +160,7 @@ export function TradingPackageLabelModal({
         </div>
 
         {/* Footer Actions */}
-        <DialogFooter className="px-4 py-2.5 border-t border-border bg-card flex sm:justify-between items-center">
+        <DialogFooter className="mx-0 mb-0 px-4 py-2.5 border-t border-border bg-card flex sm:justify-between items-center">
           <div className="text-[11px] text-muted-foreground hidden sm:block">
             Ombordan yuklashda skaner apparat orqali o&apos;qitiladi (F2).
           </div>

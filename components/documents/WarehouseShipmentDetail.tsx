@@ -3416,7 +3416,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
       {/* ─── Printable Waybill Dialog (Tovar-transport yuk xati) ─── */}
       <Dialog open={isPrintModalOpen} onOpenChange={setIsPrintModalOpen}>
         <DialogContent className="sm:max-w-[700px] p-0 overflow-hidden border border-border shadow-2xl">
-          <DialogHeader className="p-4 bg-muted/40 border-b border-border flex flex-row items-center justify-between">
+          <DialogHeader className="p-4 pr-10 bg-muted/40 border-b border-border flex flex-row items-center justify-between">
             <div>
               <DialogTitle className="text-sm font-bold flex items-center gap-2">
                 <Truck className="size-4 text-blue-600" />
@@ -3544,7 +3544,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             </div>
           </div>
 
-          <DialogFooter className="p-3 bg-muted/40 border-t border-border flex items-center justify-between sm:justify-between">
+          <DialogFooter className="mx-0 mb-0 p-3 bg-muted/40 border-t border-border flex items-center justify-between sm:justify-between">
             <Button
               type="button"
               variant="outline"
@@ -3728,7 +3728,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             </div>
           )}
 
-          <DialogFooter className="px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between">
+          <DialogFooter className="mx-0 mb-0 px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between">
             <Button
               type="button"
               variant="outline"

@@ -288,7 +288,7 @@ export function FgOpeningBalanceDialog({ open, onOpenChange }: FgOpeningBalanceD
           <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
         </form>
 
-        <DialogFooter className="px-4 py-3 border-t border-border bg-muted/20 sm:items-center">
+        <DialogFooter className="mx-0 mb-0 px-4 py-3 border-t border-border bg-muted/20 sm:items-center">
           {totalValue > 0 && (
             <span className="mr-auto text-xs text-muted-foreground font-mono">
               Jami: {totalValue.toLocaleString()}

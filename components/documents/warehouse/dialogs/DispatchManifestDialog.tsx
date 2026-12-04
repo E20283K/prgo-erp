@@ -261,7 +261,7 @@ export function DispatchManifestDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl p-0 gap-0 border-border bg-card">
         {/* Header */}
-        <DialogHeader className="px-4 py-2.5 border-b border-border bg-muted/30 flex flex-row items-center justify-between">
+        <DialogHeader className="pl-4 pr-10 py-2.5 border-b border-border bg-muted/30 flex flex-row items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded bg-blue-600/10 flex items-center justify-center shrink-0">
               <Truck className="size-3.5 text-blue-600" />
@@ -579,7 +579,7 @@ export function DispatchManifestDialog({
         )}
 
         {/* Footer */}
-        <DialogFooter className="px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between sm:justify-between">
+        <DialogFooter className="mx-0 mb-0 px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between sm:justify-between">
           <Button
             variant="outline"
             size="sm"

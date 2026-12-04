@@ -213,7 +213,7 @@ export function PickTradingCatalogDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl p-0 gap-0 border border-border bg-card overflow-hidden">
-        <DialogHeader className="px-4 py-2.5 border-b border-border bg-muted/20 flex flex-row items-center justify-between">
+        <DialogHeader className="pl-4 pr-10 py-2.5 border-b border-border bg-muted/20 flex flex-row items-center justify-between">
           <DialogTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
             <Tag className="size-4 text-blue-600" />
             <span>Aksessuarlar ombori (2910)</span>
