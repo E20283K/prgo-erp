@@ -161,7 +161,7 @@ function ShipmentStepper({
   const current = shipmentStepIndex(status);
   return (
     <div
-      className="flex items-center gap-1.5 shrink-0"
+      className="hidden sm:flex items-center gap-1.5 shrink-0"
       title={SHIPMENT_STEPS.map((s, i) => (i === current ? `[${s}]` : s)).join(" › ")}
     >
       <div className="flex items-center gap-0.5">
@@ -169,12 +169,15 @@ function ShipmentStepper({
           <span
             key={s}
             className={cn(
-              "h-1.5 w-3 rounded-full",
-              i < current && "bg-foreground/50",
-              i === current && "bg-blue-600",
-              i > current && "bg-muted-foreground/20"
+              "size-3 rounded-[3px] border inline-flex items-center justify-center",
+              i < current && "bg-foreground border-foreground text-background",
+              i === current && "border-blue-600 bg-blue-600/15",
+              i > current && "border-muted-foreground/30"
             )}
-          />
+          >
+            {i < current && <Check className="size-2.5" strokeWidth={3} />}
+            {i === current && <span className="size-1 rounded-[1px] bg-blue-600" />}
+          </span>
         ))}
       </div>
       <span className="text-[10px] font-medium text-foreground whitespace-nowrap">{label}</span>
@@ -2353,7 +2356,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     <div className="flex flex-col h-full w-full bg-background select-none overflow-hidden">
       {/* ─── Top Document Action Bar ─── */}
       <div className="h-10 px-3 bg-card border-b border-border flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 overflow-hidden">
           <div className="size-6 rounded bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
             <Truck className="size-3.5" />
           </div>
