@@ -151,26 +151,34 @@ function shipmentStepIndex(status: WarehouseShipmentRecord["status"]): number {
   }
 }
 
-function ShipmentStepper({ status }: { status: WarehouseShipmentRecord["status"] }) {
+function ShipmentStepper({
+  status,
+  label,
+}: {
+  status: WarehouseShipmentRecord["status"];
+  label: string;
+}) {
   const current = shipmentStepIndex(status);
   return (
-    <div className="hidden xl:flex items-center gap-0.5 text-[10px] font-medium shrink-0">
-      {SHIPMENT_STEPS.map((label, i) => (
-        <React.Fragment key={label}>
-          {i > 0 && <ChevronRight className="size-3 text-muted-foreground/50" />}
+    <div
+      className="flex items-center gap-1.5 shrink-0"
+      title={SHIPMENT_STEPS.map((s, i) => (i === current ? `[${s}]` : s)).join(" › ")}
+    >
+      <div className="flex items-center gap-0.5">
+        {SHIPMENT_STEPS.map((s, i) => (
           <span
+            key={s}
             className={cn(
-              "px-1.5 h-4 inline-flex items-center gap-1 rounded",
-              i < current && "text-muted-foreground",
-              i === current && "bg-foreground text-background",
-              i > current && "text-muted-foreground/50"
+              "h-1.5 w-3 rounded-full",
+              i < current && "bg-foreground/50",
+              i === current && "bg-blue-600",
+              i > current && "bg-muted-foreground/20"
             )}
-          >
-            {i < current && <Check className="size-2.5" />}
-            {label}
-          </span>
-        </React.Fragment>
-      ))}
+          />
+        ))}
+      </div>
+      <span className="text-[10px] font-medium text-foreground whitespace-nowrap">{label}</span>
+      {current === 4 && <Lock className="size-2.5 text-muted-foreground" />}
     </div>
   );
 }
@@ -2344,13 +2352,13 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
   return (
     <div className="flex flex-col h-full w-full bg-background select-none overflow-hidden">
       {/* ─── Top Document Action Bar ─── */}
-      <div className="h-10 px-3 bg-card border-b border-border flex items-center justify-between shrink-0">
+      <div className="h-10 px-3 bg-card border-b border-border flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="size-6 rounded bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
             <Truck className="size-3.5" />
           </div>
-          <div className="flex items-center gap-1.5 font-semibold text-xs tracking-tight truncate">
-            <span className={cn(isDraft && "font-mono text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded")}>
+          <div className="flex items-center gap-1.5 font-semibold text-xs tracking-tight min-w-0">
+            <span className={cn("shrink-0 whitespace-nowrap", isDraft && "font-mono text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded")}>
               {isDraft ? "Yangi" : doc.id}
             </span>
             <span className="text-muted-foreground">—</span>
@@ -2359,55 +2367,38 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             </span>
           </div>
 
-          <span className={doc.status === "Cancelled" ? "inline-flex" : "inline-flex xl:hidden"}>
-          <Badge
-            variant="outline"
-            className={`text-[10px] px-1.5 py-0 h-4 font-medium flex items-center gap-1 ${
-              doc.status === "Delivered"
-                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-semibold"
-                : doc.status === "Dispatched" || doc.status === "In Transit"
-                ? "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30 font-semibold"
-                : isHolding
-                ? "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
-                : doc.status === "Cancelled"
-                ? "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30"
-                : "bg-muted text-muted-foreground"
-            }`}
-          >
-            {isLocked && <Lock className="size-2.5" />}
-            <span>
-              {doc.status === "Delivered"
-                ? "Yetkazildi"
-                : doc.status === "Dispatched" || doc.status === "In Transit"
-                ? "Yuborilgan"
-                : doc.status === "Packed"
-                ? "Qadoqlangan"
-                : doc.status === "Picking"
-                ? "Terilmoqda"
-                : doc.status === "Reserved"
-                ? "Band qilingan"
-                : doc.status === "Cancelled"
-                ? "Bekor qilingan"
-                : "Qoralama"}
-            </span>
-          </Badge>
-          </span>
-          {doc.status !== "Cancelled" && <ShipmentStepper status={doc.status} />}
-
-          {/* Shipment Type Indicator Badge */}
-          <Badge
-            variant="secondary"
-            className="text-[10px] px-1.5 py-0 h-4 font-mono font-medium hidden sm:inline-flex bg-muted/60 text-muted-foreground"
-          >
-            {shipmentTypeLabel(doc.shipmentType)}
-          </Badge>
+          {doc.status === "Cancelled" ? (
+            <Badge
+              variant="outline"
+              className="text-[10px] px-1.5 py-0 h-4 font-medium shrink-0 bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30"
+            >
+              Bekor qilingan
+            </Badge>
+          ) : (
+            <ShipmentStepper
+              status={doc.status}
+              label={
+                doc.status === "Delivered"
+                  ? "Yetkazildi"
+                  : doc.status === "Dispatched" || doc.status === "In Transit"
+                  ? "Yuborilgan"
+                  : doc.status === "Packed"
+                  ? "Qadoqlangan"
+                  : doc.status === "Picking"
+                  ? "Terilmoqda"
+                  : doc.status === "Reserved"
+                  ? "Band qilingan"
+                  : "Qoralama"
+              }
+            />
+          )}
 
           {tab.isUnsaved && (
             <span className="size-2 rounded-full bg-amber-500" title="O'zgarishlar saqlanmagan" />
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Linked Trading Sale Link */}
           {doc.tradingSaleId && (
             <Button
@@ -2446,8 +2437,8 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               className="h-7 px-2 text-xs gap-1 border-border"
               title="Bog'langan buyurtmani ochish"
             >
-              <ExternalLink className="size-3 text-muted-foreground" />
-              <span>{wo}</span>
+              <ExternalLink className="size-3 text-muted-foreground shrink-0" />
+              <span className="truncate max-w-[110px]">{wo}</span>
             </Button>
           ))}
 
