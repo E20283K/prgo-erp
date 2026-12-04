@@ -154,7 +154,7 @@ function shipmentStepIndex(status: WarehouseShipmentRecord["status"]): number {
 function ShipmentStepper({ status }: { status: WarehouseShipmentRecord["status"] }) {
   const current = shipmentStepIndex(status);
   return (
-    <div className="hidden md:flex items-center gap-0.5 text-[10px] font-medium">
+    <div className="hidden xl:flex items-center gap-0.5 text-[10px] font-medium shrink-0">
       {SHIPMENT_STEPS.map((label, i) => (
         <React.Fragment key={label}>
           {i > 0 && <ChevronRight className="size-3 text-muted-foreground/50" />}
@@ -219,6 +219,9 @@ export const SHIPMENT_TYPE_OPTIONS: { value: ShipmentType; label: string }[] = [
   { value: "VendorReturn", label: "Yetkazib beruvchiga qaytarish" },
   { value: "MaterialSale", label: "Xomashyo sotuvi" },
 ];
+
+const shipmentTypeLabel = (t?: ShipmentType) =>
+  SHIPMENT_TYPE_OPTIONS.find((o) => o.value === t)?.label ?? "Mijozga topshirish";
 
 function ShipmentTypeCombobox({
   value,
@@ -996,7 +999,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     suppliers,
     loadSuppliers,
     openTab,
-    closeTab,
+    requestCloseTab,
     setTabUnsaved,
     theme,
     dispatchManifests,
@@ -1010,7 +1013,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     tradingCatalog,
     loadTradingData,
   } = useWorkspaceStore(
-    useShallow((s) => ({ companiesList: s.companiesList, loadCompanies: s.loadCompanies, warehouseShipments: s.warehouseShipments, upsertWarehouseShipment: s.upsertWarehouseShipment, upsertWarehouseShipmentAsync: s.upsertWarehouseShipmentAsync, replaceTabId: s.replaceTabId, updateTabData: s.updateTabData, productionQueue: s.productionQueue, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, warehouseStock: s.warehouseStock, deliveryActs: s.deliveryActs, warehousesList: s.warehousesList, loadWarehouses: s.loadWarehouses, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync, plants: s.plants, fetchPlants: s.fetchPlants, suppliers: s.suppliers, loadSuppliers: s.loadSuppliers, openTab: s.openTab, closeTab: s.closeTab, setTabUnsaved: s.setTabUnsaved, theme: s.theme, dispatchManifests: s.dispatchManifests, loadDispatchManifests: s.loadDispatchManifests, checkAndTriggerReorderAsync: s.checkAndTriggerReorderAsync, finishedGoods: s.finishedGoods, loadFinishedGoods: s.loadFinishedGoods, addNotification: s.addNotification, activeCompanyId: s.activeCompanyId, tradingYttEntities: s.tradingYttEntities, tradingCatalog: s.tradingCatalog, loadTradingData: s.loadTradingData }))
+    useShallow((s) => ({ companiesList: s.companiesList, loadCompanies: s.loadCompanies, warehouseShipments: s.warehouseShipments, upsertWarehouseShipment: s.upsertWarehouseShipment, upsertWarehouseShipmentAsync: s.upsertWarehouseShipmentAsync, replaceTabId: s.replaceTabId, updateTabData: s.updateTabData, productionQueue: s.productionQueue, crmCustomers: s.crmCustomers, loadCrmCustomers: s.loadCrmCustomers, warehouseStock: s.warehouseStock, deliveryActs: s.deliveryActs, warehousesList: s.warehousesList, loadWarehouses: s.loadWarehouses, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync, plants: s.plants, fetchPlants: s.fetchPlants, suppliers: s.suppliers, loadSuppliers: s.loadSuppliers, openTab: s.openTab, requestCloseTab: s.requestCloseTab, setTabUnsaved: s.setTabUnsaved, theme: s.theme, dispatchManifests: s.dispatchManifests, loadDispatchManifests: s.loadDispatchManifests, checkAndTriggerReorderAsync: s.checkAndTriggerReorderAsync, finishedGoods: s.finishedGoods, loadFinishedGoods: s.loadFinishedGoods, addNotification: s.addNotification, activeCompanyId: s.activeCompanyId, tradingYttEntities: s.tradingYttEntities, tradingCatalog: s.tradingCatalog, loadTradingData: s.loadTradingData }))
   );
 
   const isDark = theme === "dark";
@@ -1769,6 +1772,18 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     return (doc.items || []).reduce((acc, it) => acc + (Number(it.shippedQty) || 0), 0);
   }, [doc.items]);
 
+  // Turli birliklar (dona, kg, m) bitta songa qo'shilmaydi
+  const shippedQtyByUnit = useMemo(() => {
+    const byUnit = new Map<string, number>();
+    for (const it of doc.items || []) {
+      const qty = Number(it.shippedQty) || 0;
+      if (qty === 0) continue;
+      const unit = it.unit || doc.unit || "dona";
+      byUnit.set(unit, (byUnit.get(unit) || 0) + qty);
+    }
+    return Array.from(byUnit.entries());
+  }, [doc.items, doc.unit]);
+
   const totalPackages = useMemo(() => {
     return (doc.items || []).reduce((acc, it) => acc + (Number(it.packageCount) || 0), 0);
   }, [doc.items]);
@@ -2002,14 +2017,45 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
         description: message,
         severity: "error",
       });
-      return;
+      return null;
     }
     setTabUnsaved(tab.id, false);
+    return res.shipmentNumber as string;
   };
 
   const handleSave = () => {
     saveShipmentInternal();
   };
+
+  // Ctrl+S: AppLayout faol tab uchun "printgo:shortcut-save" hodisasini yuboradi
+  const handleSaveRef = React.useRef(handleSave);
+  const isLockedRef = React.useRef(isLocked);
+  const saveShipmentRef = React.useRef(saveShipmentInternal);
+  useEffect(() => {
+    handleSaveRef.current = handleSave;
+    saveShipmentRef.current = saveShipmentInternal;
+    isLockedRef.current = isLocked;
+  });
+  useEffect(() => {
+    const onShortcutSave = (e: Event) => {
+      const detail = (e as CustomEvent<{ tabId?: string }>).detail;
+      if (detail?.tabId !== tab.id || isLockedRef.current) return;
+      handleSaveRef.current();
+    };
+    // Yopish oynasidagi "Saqlash va yopish"
+    const onSaveAndClose = async (e: Event) => {
+      const detail = (e as CustomEvent<{ tabId?: string }>).detail;
+      if (detail?.tabId !== tab.id) return;
+      const savedId = await saveShipmentRef.current();
+      if (savedId) useWorkspaceStore.getState().closeTab(savedId);
+    };
+    window.addEventListener("printgo:shortcut-save", onShortcutSave);
+    window.addEventListener("printgo:save-and-close", onSaveAndClose);
+    return () => {
+      window.removeEventListener("printgo:shortcut-save", onShortcutSave);
+      window.removeEventListener("printgo:save-and-close", onSaveAndClose);
+    };
+  }, [tab.id]);
 
   const [showDispatchIssues, setShowDispatchIssues] = useState(false);
   const [confirmAction, setConfirmAction] = useState<"cancel" | "storno" | null>(null);
@@ -2026,6 +2072,17 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
     if (missingCarrier) issues.push(doc.deliveryMode === "courier" ? "Kuryer tanlanmagan" : "Tashuvchi tanlanmagan");
     return issues;
   }, [missingRecipient, missingItems, missingCarrier, doc.deliveryMode]);
+
+  const [deliveryCollapsed, setDeliveryCollapsed] = useState(isLocked);
+  const isDeliveryCollapsed = deliveryCollapsed && !(showDispatchIssues && missingCarrier);
+  const deliverySummary = [
+    doc.deliveryMode === "self" ? "Mijoz olib ketadi" : doc.deliveryMode === "courier" ? "Kuryer" : "Avtotransport",
+    doc.deliveryMode !== "self" ? doc.carrier : doc.powerOfAttorney,
+    doc.vehicleNo && doc.vehicleNo !== "—" ? doc.vehicleNo : "",
+    doc.deliveryAddress,
+  ]
+    .filter((s) => s && String(s).trim())
+    .join(" · ");
 
   const issueRing = (missing: boolean) =>
     showDispatchIssues && missing ? "rounded-md ring-1 ring-destructive ring-offset-1 ring-offset-background" : "";
@@ -2297,7 +2354,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             </span>
           </div>
 
-          <span className={doc.status === "Cancelled" ? "inline-flex" : "inline-flex md:hidden"}>
+          <span className={doc.status === "Cancelled" ? "inline-flex" : "inline-flex xl:hidden"}>
           <Badge
             variant="outline"
             className={`text-[10px] px-1.5 py-0 h-4 font-medium flex items-center gap-1 ${
@@ -2337,19 +2394,11 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             variant="secondary"
             className="text-[10px] px-1.5 py-0 h-4 font-mono font-medium hidden sm:inline-flex bg-muted/60 text-muted-foreground"
           >
-            {doc.shipmentType === "BranchTransfer"
-              ? "Filialga jo'natish"
-              : doc.shipmentType === "Outsourcing"
-              ? "Subpudratga berish"
-              : doc.shipmentType === "VendorReturn"
-              ? "Qaytarish"
-              : doc.shipmentType === "MaterialSale"
-              ? "Xomashyo sotuvi"
-              : "Mijozga topshirish"}
+            {shipmentTypeLabel(doc.shipmentType)}
           </Badge>
 
           {tab.isUnsaved && (
-            <span className="size-2 rounded-full bg-amber-500 animate-pulse" title="O'zgarishlar saqlanmagan" />
+            <span className="size-2 rounded-full bg-amber-500" title="O'zgarishlar saqlanmagan" />
           )}
         </div>
 
@@ -2368,7 +2417,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                 });
               }}
               className="h-7 px-2 text-xs gap-1 border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/15"
-              title="Bog'langan savdo hujjati (2910)"
+              title="Bog'langan savdo hujjati"
             >
               <ShoppingBag className="size-3 text-blue-600" />
               <span>{doc.tradingSaleId}</span>
@@ -2457,6 +2506,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             >
               <Save className="size-3.5" />
               <span>Saqlash</span>
+              <kbd className="text-[10px] font-mono text-muted-foreground hidden lg:inline">Ctrl+S</kbd>
             </Button>
           )}
 
@@ -2598,7 +2648,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => closeTab(tab.id)}
+            onClick={() => requestCloseTab(tab.id)}
             className="h-7 px-2 text-xs"
           >
             Yopish
@@ -2608,10 +2658,71 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
 
       {/* ─── Document Requisites (5 ta keng va muvozanatli ustun) ─── */}
       <div className="p-2.5 bg-card border-b border-border grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-12 gap-2.5 shrink-0 text-xs">
+        {/* Col 2 (span 3): Chiqim turi */}
+        <div className="sm:col-span-1 md:col-span-1 lg:col-span-3 space-y-1">
+          <Label className="text-[11px] text-muted-foreground font-medium">
+            Chiqim turi
+          </Label>
+          {isLocked ? (
+            <Input
+              value={shipmentTypeLabel(doc.shipmentType)}
+              readOnly
+              className="h-7 text-xs bg-muted/40 font-medium w-full"
+            />
+          ) : (
+            <ShipmentTypeCombobox
+              value={doc.shipmentType || "CustomerDelivery"}
+              onChange={handleShipmentTypeChange}
+              disabled={isLocked}
+            />
+          )}
+        </div>
+
+        {/* Col 5 (span 4): Qabul qiluvchi */}
+        <div className="sm:col-span-1 md:col-span-1 lg:col-span-4 space-y-1">
+          <div className="flex items-center justify-between">
+            <Label className="text-[11px] text-muted-foreground font-medium truncate">
+              {doc.shipmentType === "BranchTransfer"
+                ? "Qabul qiluvchi filial"
+                : doc.shipmentType === "Outsourcing"
+                ? "Subpudrat sexi"
+                : doc.shipmentType === "VendorReturn"
+                ? "Yetkazib beruvchi"
+                : "Qabul qiluvchi"}
+            </Label>
+          </div>
+          <div className={issueRing(missingRecipient)}>
+            <RecipientCombobox
+              value={doc.customer}
+              onChange={handleCustomerChange}
+              shipmentType={doc.shipmentType || "CustomerDelivery"}
+              customers={crmCustomers}
+              branches={branchList}
+              subcontractors={SUBCONTRACTORS}
+              vendors={vendorList}
+              productionQueue={productionQueue}
+              warehouseShipments={warehouseShipments}
+              disabled={isLocked}
+            />
+          </div>
+        </div>
+
+        {/* Col 4 (span 2): Hujjat sanasi */}
+        <div className="sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
+          <Label className="text-[11px] text-muted-foreground font-medium">Hujjat sanasi</Label>
+          <DatePicker
+            value={doc.date}
+            disabled={isLocked}
+            onChange={(val) => handleFieldChange("date", val)}
+            formatString="dd.MM.yyyy"
+            className="h-7 text-xs font-mono bg-background w-full"
+          />
+        </div>
+
         {/* Col 1 (span 3): Tashkilot (Yuridik shaxs / Sotuvchi) */}
         <div className="sm:col-span-1 md:col-span-1 lg:col-span-3 space-y-1">
           <Label className="text-[11px] text-muted-foreground font-medium">
-            Tashkilot (Yuridik shaxs)
+            Tashkilot
           </Label>
           {isLocked ? (
             <Input
@@ -2671,134 +2782,26 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             </Select>
           )}
         </div>
-
-        {/* Col 2 (span 2): Chiqim turi */}
-        <div className="sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
-          <Label className="text-[11px] text-muted-foreground font-medium">
-            Chiqim turi
-          </Label>
-          {isLocked ? (
-            <Input
-              value={
-                doc.shipmentType === "BranchTransfer"
-                  ? "Filialga jo'natish"
-                  : doc.shipmentType === "Outsourcing"
-                  ? "Subpudratga berish"
-                  : doc.shipmentType === "VendorReturn"
-                  ? "Yetkazib beruvchiga qaytarish"
-                  : doc.shipmentType === "MaterialSale"
-                  ? "Xomashyo sotuvi"
-                  : "Mijozga topshirish"
-              }
-              readOnly
-              className="h-7 text-xs bg-muted/40 font-medium w-full"
-            />
-          ) : (
-            <ShipmentTypeCombobox
-              value={doc.shipmentType || "CustomerDelivery"}
-              onChange={handleShipmentTypeChange}
-              disabled={isLocked}
-            />
-          )}
-        </div>
-
-        {/* Col 3 (span 2): Hujjat raqami */}
-        <div className="sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
-          <Label className="text-[11px] text-muted-foreground font-medium">Hujjat raqami</Label>
-          <Input
-            value={isDraft ? "Yangi" : doc.id}
-            readOnly
-            className="h-7 text-xs font-mono bg-muted/40 font-bold w-full text-muted-foreground"
-          />
-        </div>
-
-        {/* Col 4 (span 2): Hujjat sanasi */}
-        <div className="sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
-          <Label className="text-[11px] text-muted-foreground font-medium">Hujjat sanasi</Label>
-          <DatePicker
-            value={doc.date}
-            disabled={isLocked}
-            onChange={(val) => handleFieldChange("date", val)}
-            formatString="dd.MM.yyyy"
-            className="h-7 text-xs font-mono bg-background w-full"
-          />
-        </div>
-
-        {/* Col 5 (span 3): Qabul qiluvchi */}
-        <div className="sm:col-span-1 md:col-span-1 lg:col-span-3 space-y-1">
-          <div className="flex items-center justify-between">
-            <Label className="text-[11px] text-muted-foreground font-medium truncate">
-              {doc.shipmentType === "BranchTransfer"
-                ? "Qabul qiluvchi filial"
-                : doc.shipmentType === "Outsourcing"
-                ? "Subpudrat sexi"
-                : doc.shipmentType === "VendorReturn"
-                ? "Yetkazib beruvchi"
-                : "Qabul qiluvchi"}
-            </Label>
-          </div>
-          <div className={issueRing(missingRecipient)}>
-            <RecipientCombobox
-              value={doc.customer}
-              onChange={handleCustomerChange}
-              shipmentType={doc.shipmentType || "CustomerDelivery"}
-              customers={crmCustomers}
-              branches={branchList}
-              subcontractors={SUBCONTRACTORS}
-              vendors={vendorList}
-              productionQueue={productionQueue}
-              warehouseShipments={warehouseShipments}
-              disabled={isLocked}
-            />
-          </div>
-        </div>
       </div>
 
-      {/* ─── Yuk oluvchi: to'lovchidan farq qilishi mumkin (filial, ombor). Bo'sh qolsa mijoz kartasidan to'ldiriladi ─── */}
-      {(doc.shipmentType === "CustomerDelivery" || doc.shipmentType === "MaterialSale" || !doc.shipmentType) && (
-        <div className="h-9 px-3 border-b border-border flex items-center gap-2.5 text-xs shrink-0">
-          <span className="text-[11px] text-muted-foreground font-medium shrink-0">Yuk oluvchi:</span>
-          <Input
-            value={doc.recipientName || ""}
-            onChange={(e) => {
-              const v = e.target.value;
-              setDoc((prev) => ({ ...prev, recipientName: v }));
-              setTabUnsaved(tab.id, true);
-            }}
-            disabled={isLocked}
-            placeholder={doc.customer || "Mijoz"}
-            className="h-7 w-[200px] text-xs bg-background"
-          />
-          <Phone className="size-3.5 text-muted-foreground shrink-0" />
-          <Input
-            value={doc.recipientPhone || ""}
-            onChange={(e) => {
-              const v = e.target.value;
-              setDoc((prev) => ({ ...prev, recipientPhone: v }));
-              setTabUnsaved(tab.id, true);
-            }}
-            disabled={isLocked}
-            placeholder="+998"
-            className="h-7 w-[140px] text-xs font-mono bg-background"
-          />
-          <span className="text-[11px] text-muted-foreground font-medium shrink-0">Manzil:</span>
-          <Input
-            value={doc.deliveryAddress || ""}
-            onChange={(e) => {
-              const v = e.target.value;
-              setDoc((prev) => ({ ...prev, deliveryAddress: v }));
-              setTabUnsaved(tab.id, true);
-            }}
-            disabled={isLocked}
-            placeholder="Mijoz kartasidan"
-            className="h-7 flex-1 min-w-0 text-xs bg-background"
-          />
-        </div>
-      )}
-
       {/* ─── Contextual Transport Strip (Ultra-ixcham va to'liq sinxronlangan) ─── */}
-      <div className="h-9 px-3 bg-muted/20 border-b border-border flex items-center justify-between gap-2.5 text-xs shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="bg-muted/20 border-b border-border text-xs shrink-0">
+        <div className="min-h-9 px-3 py-1 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+          <button
+            type="button"
+            onClick={() => setDeliveryCollapsed((v) => !v)}
+            className="h-7 -ml-1 px-1 inline-flex items-center gap-1 rounded text-xs font-semibold text-foreground hover:bg-muted shrink-0"
+            aria-expanded={!isDeliveryCollapsed}
+          >
+            {isDeliveryCollapsed ? <ChevronRight className="size-3.5 text-muted-foreground" /> : <ChevronDown className="size-3.5 text-muted-foreground" />}
+            <span>Yetkazish</span>
+          </button>
+          <Separator orientation="vertical" className="h-3.5 shrink-0" />
+          {isDeliveryCollapsed ? (
+            <span className="text-xs text-muted-foreground truncate max-w-[640px]">{deliverySummary}</span>
+          ) : (
+          <>
           {/* 1. Chiqaruvchi ombor */}
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[11px] text-muted-foreground font-medium shrink-0">Ombor:</span>
@@ -2814,7 +2817,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
 
           {/* 2. Yetkazish usuli */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[11px] text-muted-foreground font-medium shrink-0">Yetkazish:</span>
+            <span className="text-[11px] text-muted-foreground font-medium shrink-0">Usul:</span>
             <Select
               value={doc.deliveryMode === "self" ? "self" : doc.deliveryMode === "courier" ? "courier" : "dedicated"}
               disabled={isLocked}
@@ -2851,7 +2854,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               <SelectContent>
                 <SelectItem value="dedicated" className="text-xs">Avtotransport</SelectItem>
                 <SelectItem value="self" className="text-xs">Mijoz olib ketadi</SelectItem>
-                <SelectItem value="courier" className="text-xs">Kuryer (BTS/Yandex)</SelectItem>
+                <SelectItem value="courier" className="text-xs">Kuryer</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -2990,6 +2993,8 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               </div>
             </div>
           )}
+          </>
+          )}
         </div>
 
         {/* 4. O'ng tomon: Qo'shimcha (m³, izoh) */}
@@ -3004,8 +3009,8 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                   className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground gap-1 border border-border/40 shrink-0"
                 >
                   <SlidersHorizontal className="size-3" />
-                  <span>Qo'shimcha</span>
-                  {(doc.notes || doc.volumeM3) && (
+                  <span>Qo&apos;shimcha</span>
+                  {!!(doc.notes || doc.volumeM3) && (
                     <span className="size-1.5 rounded-full bg-blue-600" />
                   )}
                 </Button>
@@ -3013,10 +3018,10 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             />
             <PopoverContent className="w-80 p-3 text-xs space-y-2.5 border border-border shadow-xl" align="end">
               <div className="font-semibold text-xs text-foreground pb-1 border-b border-border">
-                Ixtiyoriy qo'shimcha ma'lumotlar
+                Qo&apos;shimcha
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Yuk hajmi (m³)</Label>
+                <Label className="text-[11px] text-muted-foreground">Hajm, m³</Label>
                 <Input
                   type="number"
                   step="0.05"
@@ -3028,7 +3033,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Yuk jo'natish izohi / Eslatma</Label>
+                <Label className="text-[11px] text-muted-foreground">Izoh</Label>
                 <Input
                   value={doc.notes || ""}
                   readOnly={isLocked}
@@ -3040,6 +3045,48 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             </PopoverContent>
           </Popover>
         </div>
+        </div>
+      {/* ─── Yuk oluvchi: to'lovchidan farq qilishi mumkin (filial, ombor). Bo'sh qolsa mijoz kartasidan to'ldiriladi ─── */}
+      {!isDeliveryCollapsed && (doc.shipmentType === "CustomerDelivery" || doc.shipmentType === "MaterialSale" || !doc.shipmentType) && (
+        <div className="min-h-9 px-3 py-1 border-t border-border/60 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="text-[11px] text-muted-foreground font-medium shrink-0">Yuk oluvchi:</span>
+          <Input
+            value={doc.recipientName || ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              setDoc((prev) => ({ ...prev, recipientName: v }));
+              setTabUnsaved(tab.id, true);
+            }}
+            disabled={isLocked}
+            placeholder={doc.customer || "Mijoz"}
+            className="h-7 w-[200px] text-xs bg-background"
+          />
+          <Phone className="size-3.5 text-muted-foreground shrink-0" />
+          <Input
+            value={doc.recipientPhone || ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              setDoc((prev) => ({ ...prev, recipientPhone: v }));
+              setTabUnsaved(tab.id, true);
+            }}
+            disabled={isLocked}
+            placeholder="+998"
+            className="h-7 w-[140px] text-xs font-mono bg-background"
+          />
+          <span className="text-[11px] text-muted-foreground font-medium shrink-0">Manzil:</span>
+          <Input
+            value={doc.deliveryAddress || ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              setDoc((prev) => ({ ...prev, deliveryAddress: v }));
+              setTabUnsaved(tab.id, true);
+            }}
+            disabled={isLocked}
+            placeholder="Mijoz kartasidan"
+            className="h-7 flex-1 min-w-[180px] text-xs bg-background"
+          />
+        </div>
+      )}
       </div>
 
       {/* ─── Table Toolbar (Tovarlar spetsifikatsiyasi & Shtrix-kod skaneri) ─── */}
@@ -3100,8 +3147,40 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+        </div>
 
-          {/* Attached Scanned Boxes Popover (Always accessible) */}
+        {/* Skaner: chapda rejim (F2), o'ngda skanerlangan qutilar */}
+        <div className="flex items-center">
+          {!isLocked && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setScannerMode((prev) => {
+                  const next = !prev;
+                  toast.add({
+                    title: next ? "Skaner yoqildi" : "Skaner o'chirildi",
+                    type: "info",
+                  });
+                  return next;
+                });
+              }}
+              className={cn(
+                "h-7 px-2.5 text-xs gap-1.5 rounded-r-none cursor-pointer select-none",
+                scannerMode
+                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20"
+                  : "bg-background text-muted-foreground border-border hover:bg-muted"
+              )}
+              title="Skaner rejimi (F2)"
+              aria-pressed={scannerMode}
+            >
+              <span className={cn("size-1.5 rounded-full", scannerMode ? "bg-emerald-500" : "bg-muted-foreground/40")} />
+              <QrCode className="size-3.5" />
+              <span className="font-medium">Skaner</span>
+              <kbd className="text-[10px] font-mono opacity-60">F2</kbd>
+            </Button>
+          )}
           <Popover>
             <PopoverTrigger
               render={
@@ -3110,18 +3189,19 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                   variant="outline"
                   size="sm"
                   className={cn(
-                    "h-6 px-2 text-[11px] gap-1 font-mono transition-colors",
+                    "h-7 px-2 text-[11px] gap-1 font-mono transition-colors",
+                    !isLocked && "rounded-l-none",
                     (doc.scannedBoxes?.length ?? 0) > 0
                       ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20"
                       : "bg-muted/30 text-muted-foreground border-border hover:bg-muted"
                   )}
                 >
                   <QrCode className="size-3" />
-                  <span>Qutilar: {doc.scannedBoxes?.length ?? 0} ta</span>
+                  <span>{doc.scannedBoxes?.length ?? 0} quti</span>
                 </Button>
               }
             />
-            <PopoverContent className="w-96 p-2.5 text-xs border border-border shadow-xl" align="start">
+            <PopoverContent className="w-96 p-2.5 text-xs border border-border shadow-xl" align="end">
               <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-border">
                 <span className="font-semibold text-foreground">Skanerlangan qutilar ro&apos;yxati</span>
                 <span className="font-mono text-[11px] text-muted-foreground">{doc.scannedBoxes?.length ?? 0} quti</span>
@@ -3164,44 +3244,6 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             </PopoverContent>
           </Popover>
         </div>
-
-        {/* Scanner Hardware Auto-detect Toggle (F2) */}
-        <div className="flex items-center gap-1.5">
-          {!isLocked && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setScannerMode((prev) => {
-                  const next = !prev;
-                  toast.add({
-                    title: next ? "Skaner rejimi yoqildi" : "Skaner rejimi o'chirildi",
-                    description: next ? "Skaner apparatdan o'qilgan qutilar avtomatik qabul qilinadi" : "Avtomatik skanerlash to'xtatildi",
-                    type: "info",
-                  });
-                  return next;
-                });
-              }}
-              className={cn(
-                "h-7 px-2.5 text-xs gap-1.5 transition-colors cursor-pointer select-none",
-                scannerMode
-                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20"
-                  : "bg-background text-muted-foreground border-border hover:bg-muted"
-              )}
-              title="Skaner apparatdan to'g'ridan-to'g'ri qabul qilish rejimi (F2)"
-            >
-              <QrCode className={cn("size-3.5", scannerMode ? "text-emerald-600 animate-pulse" : "text-muted-foreground")} />
-              <span className="font-medium">
-                {scannerMode ? "Skaner faol" : "Skaner rejimi"}
-              </span>
-              {scannerMode && (
-                <span className="size-1.5 rounded-full bg-emerald-500 animate-ping" />
-              )}
-              <kbd className="text-[10px] font-mono opacity-60">F2</kbd>
-            </Button>
-          )}
-        </div>
       </div>
 
       {/* ─── Tabular Grid Section (Glide Data Grid with Context Menu) ─── */}
@@ -3243,7 +3285,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
           <ContextMenuContent className="w-60 text-xs">
             <ContextMenuItem onClick={handleAddLine} disabled={isLocked} className="gap-2 cursor-pointer">
               <Plus className="size-3.5 text-blue-600" />
-              <span>Yangi satr qo'shish</span>
+              <span>Bo&apos;sh qator</span>
               <ContextMenuShortcut>Ins</ContextMenuShortcut>
             </ContextMenuItem>
 
@@ -3253,7 +3295,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               className="gap-2 cursor-pointer"
             >
               <PackageCheck className="size-3.5 text-emerald-600" />
-              <span>Tayyor mahsulot (2810)</span>
+              <span>Tayyor mahsulot</span>
               <ContextMenuShortcut>F4</ContextMenuShortcut>
             </ContextMenuItem>
 
@@ -3263,7 +3305,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               className="gap-2 cursor-pointer"
             >
               <ShoppingBag className="size-3.5 text-blue-600" />
-              <span>Savdo aksessuarlari (2910)</span>
+              <span>Aksessuar</span>
               <ContextMenuShortcut>F5</ContextMenuShortcut>
             </ContextMenuItem>
 
@@ -3273,7 +3315,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               className="gap-2 cursor-pointer"
             >
               <Boxes className="size-3.5 text-indigo-500" />
-              <span>Materiallar (1010)</span>
+              <span>Material</span>
               <ContextMenuShortcut>Shift+F4</ContextMenuShortcut>
             </ContextMenuItem>
 
@@ -3283,7 +3325,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               className="gap-2 cursor-pointer"
             >
               <Layers className="size-3.5 text-indigo-500" />
-              <span>Qatordan nusxa olish</span>
+              <span>Nusxa olish</span>
               <ContextMenuShortcut>F9</ContextMenuShortcut>
             </ContextMenuItem>
 
@@ -3295,7 +3337,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
               className="gap-2 text-destructive focus:text-destructive cursor-pointer"
             >
               <Trash2 className="size-3.5" />
-              <span>Tanlangan satrni o'chirish</span>
+              <span>O&apos;chirish</span>
               <ContextMenuShortcut>Del</ContextMenuShortcut>
             </ContextMenuItem>
           </ContextMenuContent>
@@ -3353,30 +3395,32 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
       <div className="h-8 px-3 bg-card border-t border-border flex items-center justify-between shrink-0 text-xs font-medium">
         <div className="flex items-center gap-4 text-muted-foreground text-[11px]">
           <span>
-            Jami qatorlar: <b className="text-foreground">{(doc.items || []).length}</b>
+            Qatorlar: <b className="text-foreground">{(doc.items || []).length}</b>
           </span>
           <Separator orientation="vertical" className="h-3" />
           <span>
-            Jami qadoqlar: <b className="text-foreground">{totalPackages || doc.packagesCount || 0} ta quti</b>
+            Qadoqlar: <b className="text-foreground">{totalPackages || doc.packagesCount || 0} ta quti</b>
           </span>
           <Separator orientation="vertical" className="h-3" />
           <span>
-            Umumiy vazn: <b className="text-foreground">{doc.grossWeightKg || 0} kg</b>
+            Vazn: <b className="text-foreground">{doc.grossWeightKg || 0} kg</b>
           </span>
         </div>
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
-            <span className="text-muted-foreground text-[11px]">Jami qiymat:</span>
+            <span className="text-muted-foreground text-[11px]">Qiymat:</span>
             <span className="text-sm font-semibold font-mono text-foreground">
               {totalAmount.toLocaleString()} so'm
             </span>
           </div>
           <Separator orientation="vertical" className="h-4" />
           <div className="flex items-center gap-1.5">
-            <span className="text-muted-foreground text-[11px]">Chiqarilayotgan adad:</span>
+            <span className="text-muted-foreground text-[11px]">Adad:</span>
             <span className="text-sm font-semibold font-mono text-blue-600 dark:text-blue-400">
-              {totalShippedQty.toLocaleString()} {doc.unit || "dona"}
+              {shippedQtyByUnit.length === 0
+                ? `0 ${doc.unit || "dona"}`
+                : shippedQtyByUnit.map(([unit, qty]) => `${qty.toLocaleString()} ${unit}`).join(" · ")}
             </span>
           </div>
         </div>
