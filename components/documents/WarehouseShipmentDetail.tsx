@@ -3485,7 +3485,6 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
           tradingItems.find((it) => it.palletNo?.startsWith("TRD-BOX"))?.palletNo ||
           doc.id
         }
-        grossWeightKg={Number(doc.grossWeightKg) > 0 ? Number(doc.grossWeightKg) : undefined}
         sale={{
           docNo: doc.tradingSaleId || doc.id || "SHP-BOX",
           customer: doc.customer || "Mijoz",
