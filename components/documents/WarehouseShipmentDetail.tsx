@@ -3479,6 +3479,12 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
       <TradingPackageLabelModal
         isOpen={isTradingLabelModalOpen}
         onOpenChange={setIsTradingLabelModalOpen}
+        barcodeValue={
+          doc.tradingSaleId ||
+          tradingItems.find((it) => it.palletNo?.startsWith("TRD-BOX"))?.palletNo ||
+          doc.id
+        }
+        grossWeightKg={Number(doc.grossWeightKg) > 0 ? Number(doc.grossWeightKg) : undefined}
         sale={{
           docNo: doc.tradingSaleId || doc.id || "SHP-BOX",
           customer: doc.customer || "Mijoz",

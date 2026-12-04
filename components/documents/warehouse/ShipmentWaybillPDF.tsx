@@ -1,17 +1,8 @@
 import React from "react";
-import { Document, Page, Text, View, StyleSheet, Font } from "@react-pdf/renderer";
+import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import type { CompanyRecord, WarehouseShipmentRecord } from "@/store/workspaceStore";
-
-// Lotin, o'zbek va kirill harflarini qamrab oluvchi lokal shrift
-Font.register({
-  family: "Roboto",
-  fonts: [
-    { src: "/fonts/Roboto-Regular.ttf", fontWeight: "normal" },
-    { src: "/fonts/Roboto-Bold.ttf", fontWeight: "bold" },
-  ],
-});
-// So'zlarni bo'g'inlarga bo'lmaslik
-Font.registerHyphenationCallback((word) => [word]);
+import "@/components/documents/pdf/registerPdfFonts";
+import { fmtNum } from "@/components/documents/pdf/format";
 
 const BORDER = "#a1a1aa";
 const MUTED = "#52525b";
@@ -56,16 +47,6 @@ const COLS = {
   sum: "15%",
   pack: "11%",
 } as const;
-
-/** 1234567.5 → "1 234 567,5" (oddiy probel, shriftda albatta bor) */
-export function fmtNum(n: number, maxFrac = 2): string {
-  if (!Number.isFinite(n)) return "0";
-  const neg = n < 0;
-  const fixed = Math.abs(n).toFixed(maxFrac).replace(/\.?0+$/, "");
-  const [int, frac] = fixed.split(".");
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  return `${neg ? "-" : ""}${grouped}${frac ? `,${frac}` : ""}`;
-}
 
 /** "2026-11-12" → "12.11.2026" */
 function fmtDate(d?: string): string {
