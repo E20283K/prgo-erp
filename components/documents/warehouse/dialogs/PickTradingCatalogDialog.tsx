@@ -40,6 +40,8 @@ interface PickTradingCatalogDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   buyerCustomer: string;
+  /** Chiqim tashkilotining kodi: savdo hujjatlari shu tashkilot bo'yicha yuklanadi */
+  companyCode?: string;
   onSelectItems: (
     items: Array<{
       tradingCatalogId?: string;
@@ -60,6 +62,7 @@ export function PickTradingCatalogDialog({
   open,
   onOpenChange,
   buyerCustomer,
+  companyCode,
   onSelectItems,
 }: PickTradingCatalogDialogProps) {
   const {
@@ -78,18 +81,16 @@ export function PickTradingCatalogDialog({
   const [pickedCatalogQuantities, setPickedCatalogQuantities] = useState<Record<string, number>>({});
   const [selectedSale, setSelectedSale] = useState<TradingSaleRecord | null>(null);
 
+  // Har ochilganda bazadan yangilanadi: do'kondagi namunaviy ma'lumotlardagi qutilar
+  // skanerda topilmaydi, shuning uchun faqat haqiqiy savdo hujjatlari ko'rsatiladi
   useEffect(() => {
     if (open) {
-      if (tradingCatalog.length === 0) {
-        loadTradingData("catalog");
-      }
-      if (tradingSales.length === 0) {
-        loadTradingData("sales");
-      }
+      loadTradingData("catalog", companyCode);
+      loadTradingData("sales", companyCode);
       setPickedCatalogQuantities({});
       setSelectedSale(null);
     }
-  }, [open, loadTradingData, tradingCatalog.length, tradingSales.length]);
+  }, [open, loadTradingData, companyCode]);
 
   // Catalog filtering
   const categories = useMemo(() => {

@@ -3665,11 +3665,14 @@ export async function lookupBoxOrWorkOrderBarcode(rawCode: string, companyCode: 
     with: { items: true },
   });
 
+  // Chiqimdagi quti kodi "TRD-BOX-<savdo raqami>" ko'rinishida ham bo'lishi mumkin
+  const saleCode = code.startsWith("TRD-BOX-") ? code.slice("TRD-BOX-".length) : code;
   const matchedSale = allSales.find((s) => {
     const sDoc = (s.docNo || "").toUpperCase();
     const cleanSDoc = sDoc.replace(/[^A-Z0-9]/g, "");
     return (
       sDoc === code ||
+      (!!sDoc && sDoc === saleCode) ||
       cleanSDoc === cleanTarget ||
       code.startsWith(sDoc) ||
       code.startsWith(cleanSDoc) ||

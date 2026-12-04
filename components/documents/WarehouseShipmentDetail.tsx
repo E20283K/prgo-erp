@@ -3464,6 +3464,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
         open={isTradingPickerOpen}
         onOpenChange={setIsTradingPickerOpen}
         buyerCustomer={doc.customer}
+        companyCode={activeCompany?.code}
         onSelectItems={handleSelectTradingItems}
       />
 
