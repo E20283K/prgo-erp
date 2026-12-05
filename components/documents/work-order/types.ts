@@ -872,6 +872,8 @@ export type ToolingSide = "front" | "back" | "set";
 
 export interface WorkOrderToolingItem {
   id: string;
+  /** Library code of a die / cliche taken from the catalog; an ordered one is coded by its PO number */
+  code?: string;
   category: ToolingCategory;
   side?: ToolingSide;
   name: string;

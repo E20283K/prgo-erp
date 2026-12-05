@@ -315,14 +315,14 @@ def ready_rows(tech: str, x: SimpleNamespace) -> List[Tuple[Optional[str], str, 
         rows.append(("platesReady", "Fotopolimer klishe", _join(
             f"{n_colors} rang" if n_colors else "",
             f"silindr {r.teeth}T" if r.teeth else "",
-            x.plate_tools_text,
+            x.plate_tools_sum,
         ) or "Klishe biriktirilmagan"))
     if tech == FLEXO_RIBBON:
         cut = CUT_LABELS.get(str(od.get("labelCutType") or ""), "")
         rows.append(("toolingReady", "Kesish / buklash", _join(
             cut, FOLD_LABELS.get(str(od.get("labelFoldType") or ""), "")) or "—"))
     else:
-        rows.append(("toolingReady", "Shtans", x.die_text))
+        rows.append(("toolingReady", "Shtans", x.die_ready_text))
     return rows + [machines]
 
 

@@ -2,6 +2,7 @@ import { and, eq, or } from "drizzle-orm";
 import { db } from "@/db";
 import { diesTooling, supplierOrders, workOrders } from "@/db/schema";
 import { invalidateCacheByPrefix } from "@/lib/server/redis";
+import type { WorkOrderToolingItem } from "@/components/documents/work-order/types";
 
 type SupplierOrderRow = typeof supplierOrders.$inferSelect;
 
@@ -28,8 +29,6 @@ export async function registerDeliveredTooling(order: SupplierOrderRow) {
   if (order.status !== "Delivered") return null;
   if (order.orderType !== "die_tooling" && order.orderType !== "cliche") return null;
 
-  const code = order.orderNo.trim().toUpperCase();
-
   const wo = order.workOrderId
     ? await db.query.workOrders.findFirst({
         where: and(eq(workOrders.companyId, order.companyId), eq(workOrders.id, order.workOrderId)),
@@ -42,6 +41,13 @@ export async function registerDeliveredTooling(order: SupplierOrderRow) {
           ),
         })
       : undefined;
+  // The die is marked with its work-order tooling code (printed on the passport); an order
+  // with no coded item behind it is registered under its PO number
+  const toolingItems: WorkOrderToolingItem[] = (wo?.dimensions as any)?.toolingItems || [];
+  const item = order.toolingItemId
+    ? toolingItems.find((t) => t.id === order.toolingItemId)
+    : toolingItems.find((t) => t.purchaseOrderNo === order.orderNo);
+  const code = (item?.code || order.orderNo).trim().toUpperCase();
   const drawingIsImage = Boolean(
     order.fileUrl &&
       (/\.(png|jpe?g|webp|gif|svg)$/i.test(order.fileName || order.fileUrl) || order.fileUrl.startsWith("data:image/"))

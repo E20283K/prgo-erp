@@ -241,6 +241,15 @@ SAMPLE_PURPOSE_LABELS = {
 DIE_TOOLING = {"die_cutting"}
 CLICHE_TOOLING = {"foil_cliche", "emboss_cliche"}
 PLATE_TOOLING = {"ctp_plates", "flexo_polymer", "varnish_plate"}
+TOOL_ON_HAND = {"Ready", "Delivered", "Mounted"}
+TOOL_KIND = {
+    "ctp_plates": "CTP", "flexo_polymer": "Fotopolimer", "varnish_plate": "Lak formasi",
+    "die_cutting": "Shtamp", "foil_cliche": "Folga klishe", "emboss_cliche": "Kongrev klishe",
+}
+TOOL_SIDE = {"front": "oldi", "back": "orqa", "set": "komplekt"}
+REPORT_TOOL_COLS = [
+    ("№", 8), ("KOD", 52), ("JIHOZ", 50), ("BOSQICH", 18), ("SONI", 14), ("HOLAT", 26), ("QABUL / IMZO", 24),
+]
 TOOLING_STATUS = {
     "Draft": "qoralama", "Ordered": "buyurtma qilingan", "In_Production": "tayyorlanmoqda",
     "Ready": "tayyor", "Delivered": "yetkazildi", "Mounted": "o'rnatilgan",
@@ -881,19 +890,41 @@ def generate_job_ticket_pdf(req: JobTicketPdfRequest):
     # Tooling from the order's tooling list, by kind: the die, foil / emboss clichés, plates
     tooling = [t for t in (od.get("toolingItems") or []) if isinstance(t, dict)]
 
+    def tool_code(t: Dict[str, Any]) -> str:
+        """The number written on the tool when it arrives: the code the order gave it (kind, side and
+        sample / run phase in it), else the PO of an item older than the codes."""
+        return str(t.get("code") or t.get("purchaseOrderNo") or "").strip().upper()
+
+    def tool_label(t: Dict[str, Any]) -> str:
+        code = tool_code(t)
+        name = str(t.get("name") or "").strip()
+        # Catalog items picked before codes were stored carry the code at the start of the name
+        if code and name.upper().startswith(code):
+            name = name[len(code):].lstrip(" —-:").strip()
+        status = TOOLING_STATUS.get(str(t.get("status") or ""), "")
+        return " • ".join(x for x in [name, status] if x)
+
     def tool_text(categories) -> str:
-        return ", ".join(
-            " • ".join(x for x in [str(t.get("name") or "").strip(), TOOLING_STATUS.get(str(t.get("status") or ""), "")] if x)
-            for t in tooling if t.get("category") in categories and t.get("name")
-        )
+        return ", ".join(tool_label(t) for t in tooling if t.get("category") in categories and t.get("name"))
+
+    def tool_summary(categories) -> str:
+        """Short state of a tool group for the readiness table; each tool is listed in QOLIPLAR on page 2."""
+        group = [t for t in tooling if t.get("category") in categories and t.get("name")]
+        if not group:
+            return ""
+        if len(group) == 1:
+            return TOOLING_STATUS.get(str(group[0].get("status") or ""), "") or "biriktirilgan"
+        ready = sum(1 for t in group if str(t.get("status") or "") in TOOL_ON_HAND)
+        return f"{len(group)} ta • {ready} tayyor"
 
     # A straight rectangle without a hole is cut on the guillotine; anything else needs a die (or punch)
     # (sheet jobs only: a roll is always cut on the press by a rotary die)
     plain_cut = not is_roll and (str(od.get("shapeType") or "rectangle").lower() == "rectangle"
                  and str(od.get("cornerType") or "Square").lower() in ("square", "", "none")
                  and not hole_on)
+    die_needed = not (plain_cut and not dieline_raw)
     die_text = tool_text(DIE_TOOLING) or str(od.get("selectedToolingName") or "").strip() or (
-        "kerak emas (gilotina)" if plain_cut and not dieline_raw else "biriktirilmagan")
+        "biriktirilmagan" if die_needed else "kerak emas (gilotina)")
     emb_lower = str(od.get("embellishment") or "").lower()
     cliche_needed = any(w in emb_lower for w in ("tisn", "emboss", "folg", "foil", "konger", "hot")) or bool(
         tool_text(CLICHE_TOOLING))
@@ -1118,11 +1149,11 @@ def generate_job_ticket_pdf(req: JobTicketPdfRequest):
     plates_detail = " • ".join(p for p in [
         f"{forms} forma" if forms else "", f"{plates} plastina" if plates else "",
         f"{gross_sheets:,} bosma list".replace(",", " ") if gross_sheets else "",
-        plate_tools_text,
+        f"CTP: {tool_summary(PLATE_TOOLING)}" if tool_summary(PLATE_TOOLING) else "",
     ] if p) or "Imposition qilinmagan"
     tooling_detail = " • ".join(p for p in [
-        f"Shtamp: {die_text}",
-        f"Klishe: {cliche_text}" if cliche_needed else "",
+        f"Shtamp: {tool_summary(DIE_TOOLING) or die_text}",
+        f"Klishe: {tool_summary(CLICHE_TOOLING) or cliche_text}" if cliche_needed else "",
     ] if p)
     machine_names: List[str] = []
     for op in req.operations or []:
@@ -1139,8 +1170,36 @@ def generate_job_ticket_pdf(req: JobTicketPdfRequest):
         design_detail=design_detail, paper_detail=paper_detail, plates_detail=plates_detail,
         tooling_detail=tooling_detail, machine_names=machine_names, sample_detail=sample_detail,
         mats_count_detail=f"{len(mats)} material" + (f", {len(short)} yetishmaydi" if short else "") if mats else "",
+        plate_tools_sum=tool_summary(PLATE_TOOLING), die_ready_text=tool_summary(DIE_TOOLING) or die_text,
     )
     ready_rows = profiles.ready_rows(tech, px)
+
+    # QOLIPLAR (page 2): one row per plate set, die and cliche with the code the manager writes on it
+    # when it arrives; a tool the job needs but the order does not have yet gets a row with a blank code.
+    tool_rows: List[Dict[str, Any]] = []
+    for t in tooling:
+        if t.get("category") not in TOOL_KIND or not t.get("name"):
+            continue
+        code = tool_code(t)
+        name = " ".join(p for p in [TOOL_KIND[t["category"]], TOOL_SIDE.get(str(t.get("side") or ""), "")] if p)
+        status = str(t.get("status") or "")
+        tool_rows.append({
+            "code": code, "name": name + (" (qayta)" if t.get("isRemake") else ""),
+            "phase": "Namuna" if t.get("phase") == "sample" else "Tiraj",
+            "qty": f"{_qty:g} {t.get('unit') or ''}".strip() if (_qty := float(t.get("quantity") or 0)) else "",
+            "status": TOOLING_STATUS.get(status, status), "on_hand": status in TOOL_ON_HAND,
+        })
+    has = lambda cats: any(t.get("category") in cats and t.get("name") for t in tooling)
+    missing_tools = []
+    # Termo prints without plates; a sheet job needs CTP once the layout counts plates
+    if (tech in profiles.CYLINDER_TECHS if is_roll else plates) and not has(PLATE_TOOLING):
+        missing_tools.append("CTP" if not is_roll else "Fotopolimer")
+    if die_needed and tech != profiles.FLEXO_RIBBON and not has(DIE_TOOLING):
+        missing_tools.append("Shtamp")
+    if cliche_needed and not is_roll and not has(CLICHE_TOOLING):
+        missing_tools.append("Klishe")
+    tool_rows += [{"code": "", "name": n, "phase": "", "qty": "", "status": "biriktirilmagan", "on_hand": False}
+                  for n in missing_tools]
     ready_checks = [key for key, _, _ in ready_rows if key and key != "__sample__"]
     ready_cols = [("№", 8), ("TAYYORGARLIK", 38), ("TAFSILOT", 74.4), ("HOLAT", 24), ("TEKSHIRDI", 28), ("IMZO", 18)]
     ready_row_h = max(5.0, min(7.0, (p1_bottom - sec5_top - 7.0 - REPORT_HEAD_H - 1.0) / len(ready_rows)))
@@ -1344,6 +1403,8 @@ def generate_job_ticket_pdf(req: JobTicketPdfRequest):
             h += REPORT_PANEL_H + paper_block_body_h(op_h / REPORT_OP_ROW_H) + REPORT_GAP_MM
         if cut_plans:
             h += REPORT_PANEL_H + cut_block_body_h(op_h / REPORT_OP_ROW_H) + REPORT_GAP_MM
+        if tool_rows:
+            h += REPORT_PANEL_H + REPORT_HEAD_H + len(tool_rows) * max(5.0, pl_h) + REPORT_GAP_MM
         if plates:
             h += REPORT_PANEL_H + REPORT_HEAD_H + len(plates) * pl_h + REPORT_GAP_MM
         if n_mats or blank:
@@ -1519,6 +1580,33 @@ def generate_job_ticket_pdf(req: JobTicketPdfRequest):
         draw_panel_header(9.0, cur, full_w_mm, "KESISH REJASI", cut_plan_badge(cut_plans[0], len(cut_plans)))
         draw_cut_plan_block(c, cur + REPORT_PANEL_H, 9.0, full_w_mm, cut_body, cut_plans[0], y_mm)
         cur += REPORT_PANEL_H + cut_body + REPORT_GAP_MM
+
+    # 1c. Plates, dies and clichés with their codes: written on the tool when it arrives, signed for
+    if tool_rows:
+        tool_h = max(5.0, pl_h)
+        on_hand = sum(1 for r in tool_rows if r["on_hand"])
+        draw_panel_header(9.0, cur, full_w_mm, "QOLIPLAR", f"{on_hand} / {len(tool_rows)} TAYYOR")
+
+        def tool_cell(ri: int, ci: int):
+            r = tool_rows[ri]
+            if ci == 0:
+                return (str(ri + 1), False, "#64748b")
+            if ci == 1:
+                return (r["code"], True, "#0f172a") if r["code"] else ("№ ______________", False, "#94a3b8")
+            if ci == 2:
+                return (r["name"], True, "#0f172a")
+            if ci == 3:
+                return (r["phase"], r["phase"] == "Namuna", "#b45309" if r["phase"] == "Namuna" else "#334155") \
+                    if r["phase"] else None
+            if ci == 4:
+                return (r["qty"], False, "#334155") if r["qty"] else None
+            if ci == 5:
+                return (r["status"], True, "#15803d" if r["on_hand"] else "#b45309")
+            return None
+
+        draw_grid(cur + REPORT_PANEL_H, REPORT_TOOL_COLS, tool_h, len(tool_rows), tool_cell,
+                  font=max(row_font, 6.8))
+        cur += REPORT_PANEL_H + REPORT_HEAD_H + len(tool_rows) * tool_h + REPORT_GAP_MM
 
     # 2. Plates and the run split per SKU
     if plates_shown:

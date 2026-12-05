@@ -365,6 +365,7 @@ export function PrepressToolingTab({
 
     const newItem: WorkOrderToolingItem = {
       id: `TL-EXIST-${tool.id || Date.now()}`,
+      code: tool.code || undefined,
       category,
       name: `${tool.code} — ${tool.name}`,
       specDetails: `Razmer: ${tool.widthMm || 0}×${tool.heightMm || 0} mm, Joyi: ${tool.location || "Ombor stellaji"}`,
@@ -459,6 +460,7 @@ export function PrepressToolingTab({
   const [columns, setColumns] = useState<GridColumn[]>([
     { id: "image", title: "Rasm", width: 68, icon: GridColumnIcon.HeaderImage },
     { id: "category", title: "Toifasi", width: 165, icon: GridColumnIcon.HeaderSingleValue },
+    { id: "code", title: "Kod", width: 170, icon: GridColumnIcon.HeaderString },
     { id: "name", title: "Jihoz / Qolip Nomi", width: 260, icon: GridColumnIcon.HeaderString },
     { id: "specDetails", title: "Spetsifikatsiya / Format", width: 240, icon: GridColumnIcon.HeaderString },
     { id: "location", title: "Stellaj / Joyi", width: 105, icon: GridColumnIcon.HeaderString },
@@ -518,6 +520,21 @@ export function PrepressToolingTab({
           allowOverlay: false,
           themeOverride: {
             baseFontStyle: "bold 11px sans-serif",
+          },
+        };
+      }
+
+      if (column.id === "code") {
+        // Given on save; written on the tool when it arrives
+        const code = item.code || item.purchaseOrderNo || "";
+        return {
+          kind: GridCellKind.Text,
+          data: code,
+          displayData: code || "saqlanmagan",
+          allowOverlay: false,
+          themeOverride: {
+            baseFontStyle: code ? "bold 11px monospace" : "11px sans-serif",
+            ...(code ? {} : { textDark: isDark ? "#71717a" : "#a1a1aa" }),
           },
         };
       }

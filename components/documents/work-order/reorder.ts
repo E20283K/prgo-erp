@@ -95,7 +95,8 @@ function reuseTooling(items: unknown, parentDocNo: string): WorkOrderToolingItem
       jobTicketPrinted: false,
       phase: "production",
     };
-    if (!EXISTING_TOOLING_STATUSES.has(item.status)) return base;
+    // A tool still to be made gets this order's own code; one we hold keeps the code written on it
+    if (!EXISTING_TOOLING_STATUSES.has(item.status)) return { ...base, code: undefined };
     // Jihoz bizda bor: qayta buyurtma qilinmaydi va bu buyurtma tannarxiga kirmaydi.
     return {
       ...base,

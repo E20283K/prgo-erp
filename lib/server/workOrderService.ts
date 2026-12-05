@@ -53,7 +53,11 @@ import type { ShiftEvent } from "@/components/documents/work-order/types";
 import type { MachineRecord } from "@/components/documents/machine/types";
 import { freezeMachineRates, type FrozenCostRates } from "@/components/documents/work-order/utils/operationCost";
 import { generateNextCode } from "@/lib/utils";
-import { applySupplierOrders, type ToolingOrderLink } from "@/components/documents/work-order/toolingItems";
+import {
+  applySupplierOrders,
+  assignToolingCodes,
+  type ToolingOrderLink,
+} from "@/components/documents/work-order/toolingItems";
 import { deriveWorkOrderStatus, type WorkOrderStatus } from "@/lib/workOrderStatus";
 import { getNextSpecNumber, lockNumbering } from "./numberingService";
 import { getClientCreditState } from "./financeService";
@@ -1048,7 +1052,11 @@ export async function upsertWorkOrder(
         (data as any).bomDismissedAutoSources ?? (existingOrder?.dimensions as any)?.bomDismissedAutoSources ?? [],
       kashirovkaMakeReadySheets: data.kashirovkaMakeReadySheets,
       kashirovkaCuringHours: data.kashirovkaCuringHours,
-      toolingItems: (data as any).toolingItems || (data as any).dimensions?.toolingItems || [],
+      toolingItems: assignToolingCodes(
+        (data as any).toolingItems || (data as any).dimensions?.toolingItems || [],
+        docNo,
+        (existingOrder?.dimensions as any)?.toolingItems || []
+      ),
       materials: (data as any).materials || (data as any).dimensions?.materials || [],
       // Server tomonidan yuritiladi (workOrderMaterialService): mijoz yuborgani hisobga olinmaydi
       materialFlow: (existingOrder?.dimensions as any)?.materialFlow,

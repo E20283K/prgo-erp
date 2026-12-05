@@ -228,6 +228,8 @@ export function applySupplierOrders(items: WorkOrderToolingItem[], orders: Tooli
 }
 
 const SUPPLIER_SOURCED_FIELDS = [
+  // Given by the server on save; carried over so the open order shows it without a reload
+  "code",
   "purchaseOrderNo",
   "supplierId",
   "supplierName",
@@ -265,6 +267,82 @@ export function mergeSupplierSourcedFields(
     return { ...t, ...patch };
   });
   return changed ? next : local;
+}
+
+// ─── Tooling codes ───────────────────────────────────────────────────────────
+// Every plate, die (noj) and cliche gets a code the moment it is on the order, so the passport can
+// print it before anything is ordered; the manager writes it on the tool when it arrives, and a
+// delivered die / cliche is registered in the library under the same code.
+// Format: <order no without "WO-">-<N namuna | T tiraj>-<kind>[-<side>][-<n>], e.g. OF-26-0001-T-CTP-OL.
+
+const CODE_KIND: Record<string, string> = {
+  ctp_plates: "CTP",
+  flexo_polymer: "FP",
+  varnish_plate: "LAK",
+  die_cutting: "NOJ",
+  foil_cliche: "FK",
+  emboss_cliche: "KK",
+};
+const CODE_SIDE: Record<ToolingSide, string> = { front: "OL", back: "OR", set: "KM" };
+/** States in which the tool physically exists: an old one is already marked with its PO number. */
+const ON_HAND_STATUSES = new Set(["Ready", "Delivered", "Mounted"]);
+
+/** Base code of an item (without the -2, -3 suffix a second item of the same kind gets). */
+export function toolingCodeBase(item: Pick<WorkOrderToolingItem, "category" | "side" | "phase">, docNo: string): string {
+  const order = docNo.trim().toUpperCase().replace(/^WO-/, "");
+  const phase = item.phase === "sample" ? "N" : "T";
+  const kind = CODE_KIND[item.category] || "JH";
+  return [order, phase, kind, item.side ? CODE_SIDE[item.side] : ""].filter(Boolean).join("-");
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function isGeneratedCode(code: string, docNo: string): boolean {
+  return code.startsWith(`${docNo.trim().toUpperCase().replace(/^WO-/, "")}-`);
+}
+
+/** Code an item already carries from before codes were assigned: a catalog code in its name, or the PO it arrived on. */
+function legacyToolingCode(item: WorkOrderToolingItem): string | undefined {
+  if (item.id.startsWith("TL-EXIST-") && item.name.includes(" — ")) return item.name.split(" — ")[0].trim() || undefined;
+  if (item.purchaseOrderNo && ON_HAND_STATUSES.has(item.status)) return item.purchaseOrderNo.trim().toUpperCase();
+  return undefined;
+}
+
+/**
+ * Gives every item without a code its code. A code never changes once given: codes saved before
+ * (`previous`, matched by item id) are kept even when the client sent the item without one.
+ * Returns the same array when nothing changed.
+ */
+export function assignToolingCodes(
+  items: WorkOrderToolingItem[],
+  docNo: string,
+  previous: WorkOrderToolingItem[] = []
+): WorkOrderToolingItem[] {
+  if (!items.length || !docNo.trim()) return items;
+  const saved = new Map(previous.filter((t) => t?.id && t.code).map((t) => [t.id, t.code as string]));
+  const withKept = items.map((t) => {
+    let code = t.code || saved.get(t.id) || legacyToolingCode(t);
+    // Until it is ordered nothing is made yet: a draft whose kind, side or sample / run phase
+    // changed takes the code that matches it now
+    if (code && t.status === "Draft" && !t.purchaseOrderNo && isGeneratedCode(code, docNo)) {
+      const base = toolingCodeBase(t, docNo);
+      if (code !== base && !new RegExp(`^${escapeRegExp(base)}-\\d+$`).test(code)) code = undefined;
+    }
+    if (code === t.code) return t;
+    return { ...t, code };
+  });
+  const taken = new Set(withKept.map((t) => t.code?.toUpperCase()).filter(Boolean));
+  let changed = withKept.some((t, i) => t !== items[i]);
+  const next = withKept.map((t) => {
+    if (t.code) return t;
+    const base = toolingCodeBase(t, docNo);
+    let code = base;
+    for (let n = 2; taken.has(code); n++) code = `${base}-${n}`;
+    taken.add(code);
+    changed = true;
+    return { ...t, code };
+  });
+  return changed ? next : items;
 }
 
 export function getInitialToolingItems(data: Partial<WorkOrderFormData>, docNo: string): WorkOrderToolingItem[] {
