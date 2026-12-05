@@ -487,7 +487,11 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
     });
   };
 
-  const handlePostDocument = async () => {
+  // Posting cannot be undone (only a return document corrects it): it asks first.
+  const [isPostConfirmOpen, setIsPostConfirmOpen] = useState(false);
+  const [isPosting, setIsPosting] = useState(false);
+
+  const handleRequestPost = () => {
     if (isLocked) return;
     if (!doc.warehouse?.trim()) {
       alert("Joyni tanlang!");
@@ -497,8 +501,6 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
       alert("Kamida bitta material qatori kiritilishi shart!");
       return;
     }
-
-    const isIssue = doc.operationType === "ProductionIssue";
 
     const noSku = doc.items.filter((l) => !l.sku?.trim());
     if (noSku.length > 0) {
@@ -513,6 +515,22 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
       alert("Buyurtmani tanlash shart!");
       return;
     }
+    setIsPostConfirmOpen(true);
+  };
+
+  const handlePostDocument = async () => {
+    if (isLocked || isPosting) return;
+    setIsPosting(true);
+    try {
+      await postDocument();
+    } finally {
+      setIsPosting(false);
+      setIsPostConfirmOpen(false);
+    }
+  };
+
+  const postDocument = async () => {
+    const isIssue = doc.operationType === "ProductionIssue";
 
     // Qoldiq faqat serverda, hujjat bilan bitta tranzaksiyada o'zgaradi; javobdan keyin ro'yxat qayta yuklanadi
     const payload = {
@@ -722,7 +740,7 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
 
               <Button
                 size="sm"
-                onClick={handlePostDocument}
+                onClick={handleRequestPost}
                 className="h-7 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 font-medium shadow-none cursor-pointer"
               >
                 <Check className="size-3.5" />
@@ -1017,6 +1035,75 @@ export function WarehouseProductionIssueDetail({ tab }: { tab: DocumentTab }) {
               className="h-7 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
             >
               Hujjatga qo'shish
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Post confirmation: a posted document is locked */}
+      <Dialog open={isPostConfirmOpen} onOpenChange={(open) => !isPosting && setIsPostConfirmOpen(open)}>
+        <DialogContent className="sm:max-w-[400px] text-xs">
+          <DialogHeader>
+            <DialogTitle className="text-sm">{OPERATION_TYPE_LABELS[doc.operationType]}</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-2">
+            {doc.workOrderId && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">Buyurtma</span>
+                <span className="font-mono">{doc.workOrderId}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Yo'nalish</span>
+              <span className="flex items-center gap-1 min-w-0">
+                <span className="truncate">
+                  {doc.operationType === "ProductionIssue" ? doc.warehouse : doc.pressMachine || "Pechat"}
+                </span>
+                <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
+                <span className="truncate">
+                  {doc.operationType === "ProductionIssue" ? doc.pressMachine || "Pechat" : doc.warehouse}
+                </span>
+              </span>
+            </div>
+
+            <div className="max-h-48 overflow-y-auto rounded-md border border-border divide-y divide-border">
+              {doc.items.map((line, idx) => (
+                <div key={`${line.sku}-${idx}`} className="flex items-center justify-between gap-3 px-2 h-7">
+                  <span className="truncate">{line.name}</span>
+                  <span className="shrink-0 font-mono">
+                    {(Number(line.quantity) || 0).toLocaleString()} {line.unit}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <Lock className="size-3" />
+              <span>Tasdiqlangach tahrirlanmaydi</span>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isPosting}
+              onClick={() => setIsPostConfirmOpen(false)}
+              className="h-7 text-xs"
+            >
+              Bekor
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isPosting}
+              onClick={() => void handlePostDocument()}
+              className="h-7 gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-none"
+            >
+              <Check className="size-3.5" />
+              O'tkazish
             </Button>
           </DialogFooter>
         </DialogContent>
