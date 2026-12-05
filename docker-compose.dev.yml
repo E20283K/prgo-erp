@@ -59,7 +59,11 @@ services:
       context: ./doc-service
     container_name: printgoo-doc-service-dev
     restart: unless-stopped
+    # Source is mounted: reload on edits. A Windows mount sends no file events into the
+    # container, so changes are found by polling; only app/ is watched, not cache output.
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]
     environment:
+      WATCHFILES_FORCE_POLLING: "true"
       S3_INTERNAL_ENDPOINT: http://minio:9000
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-printgoo_minio}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-printgoo_minio_secret_key}
