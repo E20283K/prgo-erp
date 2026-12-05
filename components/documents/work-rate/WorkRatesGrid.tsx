@@ -299,8 +299,17 @@ export function WorkRatesGrid() {
       addNotification({ title: "Saqlanmadi", description: "Operatsiya nomi kiritilmagan", severity: "error" });
       return;
     }
+    const code = draft.code.trim();
+    if (draft.id && !code) {
+      addNotification({ title: "Saqlanmadi", description: "Kod kiritilmagan", severity: "error" });
+      return;
+    }
+    if (code && workRates.some((r) => r.id !== draft.id && r.code.toUpperCase() === code.toUpperCase())) {
+      addNotification({ title: "Saqlanmadi", description: `${code} kodi band`, severity: "error" });
+      return;
+    }
     setSaving(true);
-    const saved = await save({ ...draft, id: draft.id || undefined });
+    const saved = await save({ ...draft, code, id: draft.id || undefined });
     setSaving(false);
     if (saved) setDraft(null);
   };
@@ -452,14 +461,26 @@ export function WorkRatesGrid() {
 
           {draft && (
             <div className="p-4 space-y-3 flex-1 overflow-y-auto text-xs">
-              <div className="space-y-1">
-                <Label className="text-xs font-medium">Operatsiya *</Label>
-                <Input
-                  value={draft.name}
-                  onChange={(e) => patchDraft({ name: e.target.value })}
-                  placeholder="Masalan: Ofset bosma 4+0"
-                  className="h-8 text-xs"
-                />
+              <div className="grid grid-cols-[96px_1fr] gap-2.5">
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">Kod</Label>
+                  <Input
+                    value={draft.code}
+                    onChange={(e) => patchDraft({ code: e.target.value.toUpperCase() })}
+                    placeholder="Avto"
+                    maxLength={64}
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">Operatsiya *</Label>
+                  <Input
+                    value={draft.name}
+                    onChange={(e) => patchDraft({ name: e.target.value })}
+                    placeholder="Masalan: Ofset bosma 4+0"
+                    className="h-8 text-xs"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">

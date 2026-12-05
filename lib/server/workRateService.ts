@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { productionMachines, workRates } from "@/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { WorkRateRecord } from "@/components/documents/work-rate/types";
 import { getCompanyIdByCode } from "./tariffService";
 
@@ -83,6 +83,16 @@ export async function upsertWorkRate(
           where: and(eq(workRates.companyId, companyId), eq(workRates.id, data.id)),
         })
       : null;
+
+  // A code the user typed must stay unique in the company (the unique index would otherwise throw).
+  const requestedCode = data.code?.trim().toUpperCase() || "";
+  if (requestedCode && !requestedCode.startsWith("IT-NEW")) {
+    const taken = await db.query.workRates.findFirst({
+      where: and(eq(workRates.companyId, companyId), sql`upper(${workRates.code}) = ${requestedCode}`),
+      columns: { id: true },
+    });
+    if (taken && taken.id !== existing?.id) return { success: false, error: `${requestedCode} kodi band` };
+  }
 
   if (existing) {
     const [row] = await db
