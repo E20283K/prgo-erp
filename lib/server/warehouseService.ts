@@ -3100,10 +3100,11 @@ export async function confirmFinishedGoodsReceipt(
   fgId: string,
   confirmedQty?: number,
   locationShelf?: string,
-  companyCode: string = "PRINTGOO"
+  companyCode: string = "PRINTGOO",
+  exec: DbExec = db
 ) {
   const companyId = await getCompanyIdByCode(companyCode);
-  return db.transaction(async (tx) => {
+  return exec.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(warehouseFinishedGoods)
@@ -3127,7 +3128,9 @@ export async function confirmFinishedGoodsReceipt(
       throw new Error(`${existing.sku}: topshirilgan ${fmtQty(pending)} dan ko'p qabul qilib bo'lmaydi.`);
     }
     const shortage = pending - finalQty;
-    const shelf = locationShelf || existing.locationShelf || "FG-01";
+    // "FG-Staging" only marks goods waiting at the hand-over point: received goods get a real shelf.
+    const storedShelf = existing.locationShelf && existing.locationShelf !== "FG-Staging" ? existing.locationShelf : null;
+    const shelf = locationShelf?.trim() || storedShelf || "FG-01";
     const unitCost = Number(existing.costPricePerUnit) || 0;
     const onHand = (Number(existing.quantity) || 0) + finalQty;
     const unit = existing.unit || "pcs";

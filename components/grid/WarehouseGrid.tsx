@@ -1525,12 +1525,12 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
                   size="sm"
                   variant="outline"
                   onClick={() => setIsPendingFgDialogOpen(true)}
-                  className="h-7 px-2.5 text-xs font-medium gap-1.5 rounded border-blue-500/30 text-blue-600 bg-blue-50/40 hover:bg-blue-50 dark:bg-blue-950/30"
+                  className="h-7 px-2.5 text-xs font-medium gap-1.5"
                 >
-                  <PackageCheck className="w-3.5 h-3.5 text-blue-600" />
+                  <PackageCheck className="size-3.5" />
                   <span>Kutilayotgan qabullar</span>
                   {(pendingFinishedGoodsReceipts?.length ?? 0) > 0 && (
-                    <Badge className="h-4 px-1 text-[10px] bg-blue-600 text-white rounded-full">
+                    <Badge variant="secondary" className="h-4 px-1 text-[10px] font-mono">
                       {pendingFinishedGoodsReceipts?.length}
                     </Badge>
                   )}

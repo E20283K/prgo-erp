@@ -1278,6 +1278,14 @@ export async function upsertWorkOrder(
     let orderId: string;
     if (existingOrder) {
       orderId = existingOrder.id;
+      // The warehouse may have received or shipped boxes since the order was read above:
+      // merge the packaging again against the locked row, so a save never rolls their state back.
+      const [locked] = await tx
+        .select({ packagingData: workOrders.packagingData })
+        .from(workOrders)
+        .where(eq(workOrders.id, orderId))
+        .for("update");
+      payload.packagingData = mergeWarehouseBoxStates(data.packagingData, locked?.packagingData);
       await tx.update(workOrders).set(payload).where(eq(workOrders.id, orderId));
     } else {
       // Numbers are handed out one at a time: two orders saved at once must not get the same one.

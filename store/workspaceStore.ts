@@ -941,7 +941,12 @@ interface WorkspaceState {
   pendingFinishedGoodsReceipts: any[];
   isPendingFgLoading: boolean;
   loadPendingFinishedGoods: (companyCode?: string) => Promise<void>;
-  confirmFinishedGoodReceiptAsync: (fgId: string, confirmedQty?: number, locationShelf?: string, companyCode?: string) => Promise<boolean>;
+  confirmFinishedGoodReceiptAsync: (
+    fgId: string,
+    confirmedQty?: number,
+    locationShelf?: string,
+    companyCode?: string
+  ) => Promise<{ success: true } | { success: false; error: string }>;
   /**
    * Shop hands an order's ready boxes over to the FG warehouse. The server saves the packaging with
    * those boxes marked handed in the same transaction and returns it; an error message on failure.
@@ -1850,19 +1855,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fgId, confirmedQty, locationShelf }),
       });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success) {
-          get().loadPendingFinishedGoods(companyCode);
-          get().loadFinishedGoods(companyCode);
-          get().loadWarehouseStock(companyCode);
-          return true;
-        }
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
+        get().loadPendingFinishedGoods(companyCode);
+        get().loadFinishedGoods(companyCode);
+        get().loadWarehouseStock(companyCode);
+        return { success: true };
       }
-      return false;
+      return { success: false, error: json.error || "Omborga qabul qilib bo'lmadi" };
     } catch (e) {
       console.error("Failed to confirm finished good receipt:", e);
-      return false;
+      return { success: false, error: "Server bilan aloqa yo'q" };
     }
   },
 
