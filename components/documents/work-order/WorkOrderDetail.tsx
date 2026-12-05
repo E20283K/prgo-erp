@@ -1764,6 +1764,8 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
     const targetWoId = data.docNo || tab.id;
     const isDraftOrder = targetWoId.startsWith("draft-") || targetWoId.startsWith("temp-");
     let nextSummary = summary;
+    let handedCount = 0;
+    let handedQty = 0;
 
     // Packed boxes go to the FG warehouse as a pending receipt; the warehouse confirms what arrived.
     const readyBoxes = summary.boxes.filter((b) => !b.status || b.status === "ready");
@@ -1805,24 +1807,21 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
         customerName: formData.customer || (data as any).customerName || "Mijoz",
         clientId: (data as any).clientId || null,
         unit: formData.unit || "pcs",
-        quantity: readyQty,
         // A hand-entered order cost (manual cost mode) wins over the computed one.
         costPricePerUnit: resolveEffectiveCost(fgCosts, formData.financials).unit,
-        boxCount: readyBoxes.length,
+        // The server hands over the ready boxes and saves the packaging with them marked handed.
+        packagingData: summary,
       });
       if (!result.success) {
         addNotification({ title: "Omborga topshirib bo'lmadi", description: result.error, severity: "error" });
         setTabUnsaved(tab.id, true);
         return;
       }
-      const handedIds = new Set(readyBoxes.map((b) => b.id));
-      const now = new Date().toISOString();
-      nextSummary = {
-        ...summary,
-        boxes: summary.boxes.map((b) => (handedIds.has(b.id) ? { ...b, status: "handed" as const, handedOverAt: now } : b)),
-      };
+      nextSummary = result.packagingData;
+      handedCount = result.boxCount;
+      handedQty = result.quantity;
       handleFieldChange("packagingData", nextSummary);
-      // The hand-over is already on the server: save the order now so the boxes cannot be handed over twice.
+      // Save the rest of the order (the box line in the materials) right away.
       persistAfterRenderRef.current = true;
     }
 
@@ -1834,10 +1833,10 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
     }
 
     addNotification(
-      handOver && readyQty > 0
+      handedCount > 0
         ? {
             title: markComplete ? "Qadoqlash yakunlandi" : "Omborga topshirildi",
-            description: `${readyBoxes.length} ta quti (${readyQty.toLocaleString()} ${formData.unit || "dona"}) ombor qabulini kutmoqda.`,
+            description: `${handedCount} ta quti (${handedQty.toLocaleString()} ${formData.unit || "dona"}) ombor qabulini kutmoqda.`,
             severity: "success",
           }
         : markComplete

@@ -27,6 +27,7 @@ import { emitNotification } from "./notificationService";
 import { DEFAULT_WAREHOUSE_NAME, getCompanyWarehouse, getCompanyWarehouseName } from "./companyWarehouse";
 import { SHOP_COUNT_TOLERANCE, isShopLocation, varianceRatio } from "@/lib/shopFloor";
 import { normalizeFormat, piecesPerSheet } from "@/lib/paperWeight";
+import { isReadyBox, mergeWarehouseBoxStates } from "@/lib/workOrderBoxes";
 import { upsertDeliveryAct, cancelDeliveryAct, getCompanyVatRate } from "./financeService";
 import { applySalePostedEffects, reverseSalePostedEffects } from "./tradingService";
 import { getCompanyIdByCode as resolveCompanyId, resolveClient, unknownClientMessage } from "./crmService";
@@ -3012,6 +3013,82 @@ export async function handOverFinishedGoods(
       })
       .returning();
     return created;
+  });
+}
+
+/**
+ * The shop hands an order's packed boxes over in one transaction: the packaging the client
+ * sends is merged with the stored one (boxes past the shop stay as stored), its ready boxes
+ * go to the FG record as pending, and the order is saved with them marked handed.
+ * Either both happen or neither does, so a box cannot reach the warehouse twice.
+ */
+export async function handOverWorkOrderBoxes(
+  payload: {
+    workOrderId: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    packagingData: any;
+    productName?: string;
+    customerName?: string;
+    clientId?: string | null;
+    orderNo?: string | null;
+    unit?: string;
+    costPricePerUnit?: number;
+  },
+  companyCode: string = "PRINTGOO",
+  exec: DbExec = db
+) {
+  const companyId = await getCompanyIdByCode(companyCode);
+  if (!payload.workOrderId) throw new Error("Buyurtma raqami kerak.");
+  if (!payload.packagingData || !Array.isArray(payload.packagingData.boxes)) {
+    throw new Error("Qadoqlash ma'lumoti kerak.");
+  }
+
+  return exec.transaction(async (tx) => {
+    const [order] = await tx
+      .select({ id: workOrders.id, packagingData: workOrders.packagingData })
+      .from(workOrders)
+      .where(and(eq(workOrders.companyId, companyId), eq(workOrders.docNo, payload.workOrderId)))
+      .for("update")
+      .limit(1);
+    if (!order) throw new Error(`${payload.workOrderId} buyurtmasi topilmadi.`);
+
+    const merged = mergeWarehouseBoxStates(payload.packagingData, order.packagingData);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ready = (merged.boxes as any[]).filter((b) => isReadyBox(b) && (Number(b.quantity) || 0) > 0);
+    const quantity = ready.reduce((sum, b) => sum + (Number(b.quantity) || 0), 0);
+    if (ready.length === 0 || !(quantity > 0)) throw new Error("Topshirishga tayyor quti yo'q.");
+
+    const finishedGood = await handOverFinishedGoods(
+      {
+        workOrderId: payload.workOrderId,
+        quantity,
+        productName: payload.productName,
+        customerName: payload.customerName,
+        clientId: payload.clientId,
+        orderNo: payload.orderNo,
+        unit: payload.unit,
+        costPricePerUnit: payload.costPricePerUnit,
+        boxCount: ready.length,
+      },
+      companyCode,
+      tx
+    );
+
+    const now = new Date().toISOString();
+    const handedIds = new Set(ready.map((b) => String(b.id)));
+    const packagingData = {
+      ...merged,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      boxes: (merged.boxes as any[]).map((b) =>
+        handedIds.has(String(b.id)) ? { ...b, status: "handed", handedOverAt: now } : b
+      ),
+    };
+    await tx
+      .update(workOrders)
+      .set({ packagingData, updatedAt: new Date() })
+      .where(eq(workOrders.id, order.id));
+
+    return { finishedGood, packagingData, boxCount: ready.length, quantity };
   });
 }
 

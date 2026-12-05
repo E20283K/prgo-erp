@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   getPendingFinishedGoodsReceipts,
   confirmFinishedGoodsReceipt,
-  handOverFinishedGoods,
+  handOverWorkOrderBoxes,
 } from "@/lib/server/warehouseService";
 import { requireApiUser, WAREHOUSE_READ, WAREHOUSE_WRITE } from "@/lib/server/apiAuth";
 
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/** Shop hands packed boxes over to the FG warehouse (waits for confirmation). */
+/** Shop hands an order's packed boxes over to the FG warehouse (waits for confirmation). */
 export async function PUT(request: NextRequest) {
   // The shop hands over, the warehouse receives: the hand-over is a production action too.
   const auth = await requireApiUser(request, [...WAREHOUSE_WRITE, ["production", "create"], ["production", "edit"]]);
@@ -82,7 +82,7 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const { searchParams } = new URL(request.url);
     const companyCode = searchParams.get("company") || searchParams.get("companyCode") || "PRINTGOO";
-    const result = await handOverFinishedGoods(body, companyCode);
+    const result = await handOverWorkOrderBoxes(body, companyCode);
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     return NextResponse.json(
