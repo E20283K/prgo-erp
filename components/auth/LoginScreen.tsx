@@ -144,19 +144,13 @@ export function LoginScreen() {
 
       {/* Centered Auth Card / Box */}
       <main className="my-auto w-full max-w-[340px] flex flex-col items-center">
-        {/* Brand Logo Circle Badge */}
-        <div className="size-11 rounded-full border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900/90 flex items-center justify-center p-1.5 mb-4 shadow-xs">
-          <img
-            src="/icon-192x192.png"
-            alt="PrintGoo"
-            className="size-7 object-contain rounded-full select-none"
-          />
-        </div>
-
-        {/* Title */}
-        <h1 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-white text-center">
-          {t("title")}
-        </h1>
+        {/* Brand Logo */}
+        <img
+          src="/printgoo_logo.svg"
+          alt="PrintGoo"
+          draggable={false}
+          className="h-24 w-auto object-contain mb-3 select-none"
+        />
 
         {/* Subtitle */}
         <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 mb-6 text-center">
