@@ -817,7 +817,6 @@ interface WorkspaceState {
   upsertWarehouseStock: (stock: WarehouseStockRecord) => void;
   reserveStockForOrder: (materialQuery: string, qty: number, orderDocNo: string) => void;
   upsertDeliveryAct: (act: DeliveryActRecord) => void;
-  postDeliveryAct: (actId: string) => DeliveryActRecord | undefined;
   createDeliveryActFromOrder: (payload: {
     id?: string;
     orderId?: string;
@@ -925,7 +924,10 @@ interface WorkspaceState {
     bankAccountId?: string | null;
     contractNo?: string;
   }, companyCode?: string) => Promise<boolean>;
-  saveDeliveryActAsync: (act: DeliveryActRecord, companyCode?: string) => Promise<boolean>;
+  saveDeliveryActAsync: (
+    act: DeliveryActRecord,
+    companyCode?: string
+  ) => Promise<{ success: true; docNo: string } | { success: false; error: string }>;
   customerTooling: CustomerToolingItem[];
   upsertCustomerTooling: (tool: CustomerToolingItem) => void;
 
@@ -1329,20 +1331,24 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   saveDeliveryActAsync: async (act: DeliveryActRecord, companyCode = "PRINTGOO") => {
     try {
-      get().upsertDeliveryAct(act);
       const res = await fetch("/api/v1/finance/delivery-acts?company=" + encodeURIComponent(companyCode), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(act),
       });
-      if (res.ok) {
-        await get().loadFinanceData(companyCode);
-        return true;
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) {
+        return { success: false, error: body?.error || "Server xatosi" };
       }
-      return false;
+      // A draft gets its number from the server: drop the local draft and keep the saved act.
+      const docNo: string = body.docNo;
+      set((s) => ({ deliveryActs: s.deliveryActs.filter((a) => a.id !== act.id) }));
+      get().upsertDeliveryAct({ ...act, id: docNo });
+      await get().loadFinanceData(companyCode);
+      return { success: true, docNo };
     } catch (e) {
       console.error("Failed to persist delivery act to DB:", e);
-      return false;
+      return { success: false, error: "Tarmoq xatoligi: server bilan bog'lanib bo'lmadi" };
     }
   },
 
@@ -3643,56 +3649,55 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const state = get();
     const newId = payload.id || `draft-sf-${Date.now()}`;
     const today = new Date().toISOString().split("T")[0];
-    const qty = payload.quantity || 1000;
-    const totalWithVat = payload.priceTotal && payload.priceTotal > 0 ? payload.priceTotal : qty * 2.5;
+    // Nothing is made up here: what the order and CRM do not say stays empty for the user to fill in.
+    const orderId = payload.orderId || "";
+    const workOrderId = payload.workOrderId || "";
+    const customer = (payload.customer || "").trim();
+    const product = (payload.product || "").trim();
+    const unit = payload.unit || "pcs";
+    const qty = Number(payload.quantity) || 0;
+    const totalWithVat = Number(payload.priceTotal) > 0 ? Number(payload.priceTotal) : 0;
 
-    const existingClient = state.clientSettlements.find(
-      (c) => c.customer.toLowerCase().includes((payload.customer || "").toLowerCase()) ||
-             (payload.customer || "").toLowerCase().includes(c.customer.toLowerCase())
-    );
-    const existingCrmClient = state.crmCustomers.find(
-      (c) => (c.name || c.company || "").toLowerCase().trim() === (payload.customer || "").toLowerCase().trim() ||
-             (c.name || c.company || "").toLowerCase().includes((payload.customer || "").toLowerCase())
-    );
+    // Exact name only: a partial match could put another client's contract and TIN on the invoice.
+    const key = customer.toLowerCase();
+    const isSameClient = (name?: string) => Boolean(key) && (name || "").toLowerCase().trim() === key;
+    const settlement = state.clientSettlements.find((c) => isSameClient(c.customer));
+    const crmClient = state.crmCustomers.find((c) => isSameClient(c.name) || isSameClient(c.company));
 
-    const vatRate = existingCrmClient ? (existingCrmClient.vatPayer ? 12 : 0) : 0;
+    const vatRate = crmClient?.vatPayer ? 12 : 0;
     const subtotal = Number((totalWithVat / (1 + vatRate / 100)).toFixed(2));
     const vatAmount = Number((totalWithVat - subtotal).toFixed(2));
-    const unitPrice = Number((subtotal / Math.max(qty, 1)).toFixed(6));
-    const effectiveCurrency =
-      payload.currency ||
-      existingCrmClient?.currency ||
-      existingClient?.currency ||
-      "UZS";
+    const unitPrice = qty > 0 ? Number((subtotal / qty).toFixed(6)) : 0;
+    const sourceRefs = [...new Set([orderId, workOrderId].filter(Boolean))].join(" / ");
 
     const newAct: DeliveryActRecord = {
       id: newId,
       date: today,
-      orderId: payload.orderId || "CO-00041",
-      workOrderId: payload.workOrderId || "WOOF-26-0351",
-      contractNo: existingCrmClient?.contractNo || existingClient?.contractNo || "CON-2026-101",
-      customer: payload.customer || "Alpha Media Group LLC",
-      customerTin: existingCrmClient?.tin || existingClient?.customerTin || "",
-      product: payload.product || "Printed Packaging / Catalog",
+      orderId,
+      workOrderId,
+      contractNo: crmClient?.contractNo || settlement?.contractNo || "",
+      customer,
+      customerTin: crmClient?.tin || settlement?.customerTin || "",
+      product,
       quantity: qty,
-      unit: payload.unit || "pcs",
+      unit,
       subtotal,
       vatRate,
       vatAmount,
       totalAmount: Number(totalWithVat.toFixed(2)),
-      currency: effectiveCurrency,
-      warehouse: "Main Factory — Tashkent",
-      carrier: "PrintGoo Fleet #1",
-      driverName: "R. Ismoilov (01 A 772 BB)",
-      recipientName: "Mijoz vakili (Ishonchnoma asosida)",
+      currency: payload.currency || crmClient?.currency || settlement?.currency || "UZS",
+      warehouse: "",
+      carrier: "",
+      driverName: "",
+      recipientName: "",
       status: "Draft",
-      notes: `${payload.orderId || ""} / ${payload.workOrderId || ""} asosida shakllantirildi.`,
+      notes: sourceRefs ? `${sourceRefs} asosida shakllantirildi.` : "",
       items: [
         {
           id: `item-${Date.now()}`,
-          sku: "PRN-JOB-01",
-          name: payload.product || "Poligrafiya mahsuloti",
-          unit: payload.unit || "pcs",
+          sku: "",
+          name: product,
+          unit,
           quantity: qty,
           unitPrice,
           vatRate,
@@ -3705,167 +3710,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }));
 
     return newAct;
-  },
-
-  postDeliveryAct: (actId) => {
-    const state = get();
-    const target = state.deliveryActs.find((a) => a.id === actId);
-    if (!target) return undefined;
-
-    // If already posted, just return it
-    if (target.status === "Signed & Stamped" && target.linkedShipmentId) {
-      return target;
-    }
-
-    const yearSuffix = new Date().getFullYear().toString().slice(-2);
-
-    // If target has a draft ID, assign formal sequential SF-26-XXXX
-    let finalActId = target.id;
-    if (target.id.startsWith("draft-") || target.id.startsWith("new-") || target.id === "NEW") {
-      let maxSf = 0;
-      for (const a of state.deliveryActs) {
-        const m = a.id?.match(new RegExp(`^SF-${yearSuffix}-(\\d+)$`, "i"));
-        if (m) {
-          const n = parseInt(m[1], 10);
-          if (n > maxSf) maxSf = n;
-        }
-      }
-      finalActId = `SF-${yearSuffix}-${String(maxSf + 1).padStart(4, "0")}`;
-    }
-
-    let shipmentId = target.linkedShipmentId;
-    if (!shipmentId) {
-      let maxShp = 0;
-      for (const s of state.warehouseShipments) {
-        const m = s.id?.match(new RegExp(`^SHP-${yearSuffix}-(\\d+)$`, "i"));
-        if (m) {
-          const n = parseInt(m[1], 10);
-          if (n > maxShp) maxShp = n;
-        }
-      }
-      shipmentId = `SHP-${yearSuffix}-${String(maxShp + 1).padStart(4, "0")}`;
-    }
-
-    const today = target.date || new Date().toISOString().split("T")[0];
-
-    const newShipment: WarehouseShipmentRecord = {
-      id: shipmentId,
-      date: today,
-      customer: target.customer,
-      deliveryActId: finalActId,
-      workOrder: target.workOrderId || "—",
-      product: target.product,
-      quantity: target.quantity,
-      unit: target.unit,
-      from: target.warehouse || "Main Factory — Tashkent",
-      carrier: target.carrier || "PrintGoo Fleet #1",
-      trackingNo: `TRK${Math.floor(910000 + Math.random() * 80000)}`,
-      status: "Packed",
-    };
-
-    const postedAct: DeliveryActRecord = {
-      ...target,
-      id: finalActId,
-      status: "Signed & Stamped",
-      linkedShipmentId: shipmentId,
-    };
-
-    // Update or create client settlement record
-    let matchedClient = false;
-    const updatedSettlements = state.clientSettlements.map((c) => {
-      const isMatch =
-        c.customer.toLowerCase() === target.customer.toLowerCase() ||
-        c.customer.toLowerCase().includes(target.customer.toLowerCase()) ||
-        target.customer.toLowerCase().includes(c.customer.toLowerCase());
-      if (!isMatch) return c;
-      matchedClient = true;
-
-      const alreadyInLedger = c.ledger.some((l) => l.docNo === finalActId);
-      if (alreadyInLedger) return c;
-
-      const newDebit = Number((c.totalDebit + target.totalAmount).toFixed(2));
-      const newClosing = Number((c.openingBalance + newDebit - c.totalCredit).toFixed(2));
-      const newEntry: SettlementLedgerEntry = {
-        id: `led-${Date.now()}`,
-        date: today,
-        docNo: finalActId,
-        docType: "Schet-faktura",
-        description: `Mahsulot realizatsiyasi: ${target.product} (${target.quantity.toLocaleString()} ${target.unit})`,
-        debit: target.totalAmount,
-        credit: 0,
-      };
-      return {
-        ...c,
-        totalDebit: newDebit,
-        closingBalance: newClosing,
-        lastActivityDate: today,
-        status: (newClosing > 0 ? "Debt" : newClosing < 0 ? "Advance" : "Settled") as ClientSettlementRecord["status"],
-        ledger: [...c.ledger, newEntry],
-      };
-    });
-
-    if (!matchedClient && target.customer) {
-      updatedSettlements.unshift({
-        id: `STL-00${updatedSettlements.length + 1}`,
-        customer: target.customer,
-        customerTin: target.customerTin || "305000000",
-        contractNo: target.contractNo || "CON-2026-NEW",
-        openingBalance: 0,
-        totalDebit: target.totalAmount,
-        totalCredit: 0,
-        closingBalance: target.totalAmount,
-        currency: target.currency || "USD",
-        lastActivityDate: today,
-        status: "Debt",
-        ledger: [
-          {
-            id: `led-${Date.now()}`,
-            date: today,
-            docNo: finalActId,
-            docType: "Schet-faktura",
-            description: `Mahsulot realizatsiyasi: ${target.product} (${target.quantity.toLocaleString()} ${target.unit})`,
-            debit: target.totalAmount,
-            credit: 0,
-          },
-        ],
-      });
-    }
-
-    const shipmentExists = state.warehouseShipments.some((s) => s.id === shipmentId);
-
-    set((s) => ({
-      deliveryActs: s.deliveryActs.map((a) => (a.id === actId ? postedAct : a)),
-      warehouseShipments: shipmentExists
-        ? s.warehouseShipments
-        : [newShipment, ...s.warehouseShipments],
-      clientSettlements: updatedSettlements,
-      tabs: s.tabs.map((t) =>
-        t.id === actId
-          ? {
-              ...t,
-              id: finalActId,
-              title: `${finalActId}: ${postedAct.customer}`,
-              documentData: postedAct,
-              isUnsaved: false,
-            }
-          : t
-      ),
-      activeTabId: s.activeTabId === actId ? finalActId : s.activeTabId,
-      notifications: [
-        {
-          id: `notif-${Date.now()}`,
-          title: `${postedAct.id} tasdiqlandi (O'tkazildi)`,
-          description: `Omborga chiqim yuk xati (${shipmentId}) yuborildi va ${postedAct.customer} hisobiga +$${postedAct.totalAmount.toLocaleString()} yozildi.`,
-          severity: "success",
-          timestamp: Date.now(),
-          read: false,
-          link: { module: "finance", subModule: "settlements" },
-        },
-        ...s.notifications,
-      ],
-    }));
-
-    return postedAct;
   },
 
   addWarehouseShipment: (shipment) =>

@@ -908,7 +908,7 @@
     "openShipment": "Depo İrsaliyesini Aç",
     "warehouseMovementTitle": "1. Depo Çıkışı",
     "financeMovementTitle": "2. Cari Borç Kaydı",
-    "notPostedHint": "Belge henüz işlenmedi. Depo çıkışı ve cari borç kaydı oluşturmak için «Onayla ve İşle» düğmesine tıklayın.",
+    "notPostedHint": "Belge onaylanmadı.",
     "officialTitle": "SEVK İRSALİYELİ FATURA",
     "supplierLabel": "Tedarikçi",
     "buyerLabel": "Alıcı",

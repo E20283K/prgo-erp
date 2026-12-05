@@ -39,6 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CarrierCombobox } from "./WarehouseShipmentDetail";
+import { deliveryActProblem } from "@/lib/deliveryActRules";
 import { CarrierDialog, type CarrierProfile } from "@/components/documents/warehouse/dialogs/CarrierDialog";
 import {
   Tooltip,
@@ -70,15 +71,23 @@ const GridEditor = dynamic(
   { ssr: false }
 );
 
+/** "Driver (plate)" from whatever the carrier profile actually has. */
+function driverLabel(profile: CarrierProfile) {
+  const known = (v?: string) => (v && v !== "—" ? v : "");
+  const driver = known(profile.driverName);
+  const plate = known(profile.vehicleNo);
+  return driver && plate ? `${driver} (${plate})` : driver || plate;
+}
+
 export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
   const t = useTranslations("DeliveryAct");
   const {
     deliveryActs,
     warehouseShipments,
     clientSettlements,
-    upsertDeliveryAct,
     saveDeliveryActAsync,
-    postDeliveryAct,
+    loadFinanceData,
+    addNotification,
     replaceTabId,
     setTabUnsaved,
     setLevel3Tab,
@@ -90,7 +99,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
     loadCarriers,
     upsertCarrierAsync,
   } = useWorkspaceStore(
-    useShallow((s) => ({ deliveryActs: s.deliveryActs, warehouseShipments: s.warehouseShipments, clientSettlements: s.clientSettlements, upsertDeliveryAct: s.upsertDeliveryAct, saveDeliveryActAsync: s.saveDeliveryActAsync, postDeliveryAct: s.postDeliveryAct, replaceTabId: s.replaceTabId, setTabUnsaved: s.setTabUnsaved, setLevel3Tab: s.setLevel3Tab, openTab: s.openTab, setActiveModule: s.setActiveModule, setModule: s.setModule, theme: s.theme, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync }))
+    useShallow((s) => ({ deliveryActs: s.deliveryActs, warehouseShipments: s.warehouseShipments, clientSettlements: s.clientSettlements, saveDeliveryActAsync: s.saveDeliveryActAsync, loadFinanceData: s.loadFinanceData, addNotification: s.addNotification, replaceTabId: s.replaceTabId, setTabUnsaved: s.setTabUnsaved, setLevel3Tab: s.setLevel3Tab, openTab: s.openTab, setActiveModule: s.setActiveModule, setModule: s.setModule, theme: s.theme, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync }))
   );
 
   const isDark = theme === "dark";
@@ -105,42 +114,45 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
   const initialRecord: DeliveryActRecord = useMemo(() => {
     if (storeRecord) return storeRecord;
     const d = tab.documentData || {};
-    const qty = Number(d.quantity) || 1000;
-    const total = Number(d.totalAmount || d.priceTotal) || 2800;
+    // "—" is how other screens show a missing value; it is not one.
+    const text = (v: unknown) => (typeof v === "string" && v !== "—" ? v : "");
+    const qty = Number(d.quantity) || 0;
+    const total = Number(d.totalAmount || d.priceTotal) || 0;
     const vatRate = typeof d.vatRate === "number" ? d.vatRate : 0;
     const subtotal = Number((total / (1 + vatRate / 100)).toFixed(2));
     const vatAmount = Number((total - subtotal).toFixed(2));
+    const unit = text(d.unit) || "pcs";
     return {
       id: d.id || d.docNo || tab.id,
       date: d.date || new Date().toISOString().split("T")[0],
-      orderId: d.orderId || "CO-00041",
-      workOrderId: d.workOrderId || "WOOF-26-0351",
-      contractNo: d.contractNo || "CON-2026-101",
-      customer: d.customer || "Alpha Media Group LLC",
-      customerTin: d.customerTin || "",
-      product: d.product || "A4 Hardcover Catalog 96p",
+      orderId: text(d.orderId),
+      workOrderId: text(d.workOrderId),
+      contractNo: text(d.contractNo),
+      customer: text(d.customer),
+      customerTin: text(d.customerTin),
+      product: text(d.product),
       quantity: qty,
-      unit: d.unit || "pcs",
+      unit,
       subtotal,
       vatRate,
       vatAmount,
       totalAmount: total,
       currency: d.currency || "UZS",
-      warehouse: d.warehouse || "",
-      carrier: d.carrier || "",
-      driverName: d.driverName || "",
-      recipientName: d.recipientName || "J. Rahimov (Ombor mudiri)",
+      warehouse: text(d.warehouse),
+      carrier: text(d.carrier),
+      driverName: text(d.driverName),
+      recipientName: text(d.recipientName),
       status: d.status || "Draft",
       linkedShipmentId: d.linkedShipmentId,
-      notes: d.notes || "",
+      notes: text(d.notes),
       items: d.items || [
         {
           id: "item-1",
-          sku: "PRN-CAT-01",
-          name: d.product || "A4 Hardcover Catalog 96p",
-          unit: d.unit || "pcs",
+          sku: "",
+          name: text(d.product),
+          unit,
           quantity: qty,
-          unitPrice: Number((subtotal / Math.max(qty, 1)).toFixed(6)),
+          unitPrice: qty > 0 ? Number((subtotal / qty).toFixed(6)) : 0,
           vatRate,
         },
       ],
@@ -169,6 +181,12 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
     [carriersList]
   );
 
+  // A saved act opened from another screen may not be loaded yet.
+  React.useEffect(() => {
+    if (!storeRecord && !/^(draft-|new-|NEW$)/.test(tab.id)) loadFinanceData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab.id]);
+
   // Sync when store record updates (e.g. after posting)
   React.useEffect(() => {
     if (storeRecord) {
@@ -185,10 +203,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
       setForm((prev) => ({
         ...prev,
         carrier: profile.name,
-        driverName:
-          profile.vehicleNo && profile.vehicleNo !== "—"
-            ? `${profile.driverName} (${profile.vehicleNo})`
-            : profile.driverName,
+        driverName: driverLabel(profile),
       }));
       setTabUnsaved(tab.id, true);
     },
@@ -247,12 +262,9 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
 
   // Client Settlement lookup
   const clientSettlement = useMemo(() => {
-    return clientSettlements.find(
-      (c) =>
-        c.customer.toLowerCase() === form.customer.toLowerCase() ||
-        c.customer.toLowerCase().includes(form.customer.toLowerCase()) ||
-        form.customer.toLowerCase().includes(c.customer.toLowerCase())
-    );
+    const key = form.customer.toLowerCase().trim();
+    if (!key) return undefined;
+    return clientSettlements.find((c) => c.customer.toLowerCase().trim() === key);
   }, [clientSettlements, form.customer]);
 
   const linkedShipment = useMemo(() => {
@@ -418,13 +430,12 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
     if (isPosted) return;
     const newItem: DeliveryActItem = {
       id: `item-${Date.now()}`,
-      sku: `PRN-0${form.items.length + 1}`,
-      name: form.product || "Qo'shimcha tekstil mahsuloti",
-      size: "Universal",
+      sku: "",
+      name: "",
       unit: form.unit || "pcs",
-      quantity: 1000,
-      unitPrice: 0.5,
-      vatRate: 12,
+      quantity: 0,
+      unitPrice: 0,
+      vatRate: form.vatRate,
     };
     setForm((prev) => ({
       ...prev,
@@ -435,9 +446,9 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
 
   const handlePopulateTextileSizes = (preset: "standard" | "extended" | "kids" = "standard") => {
     if (isPosted) return;
-    const baseName = form.product || form.items[0]?.name || "Tekstil yorlig'i / Buyurtma";
-    const baseSku = form.items[0]?.sku || "TXT-01";
-    const basePrice = form.items[0]?.unitPrice || 0.45;
+    const baseName = form.product || form.items[0]?.name || "";
+    const baseSku = form.items[0]?.sku || "";
+    const basePrice = form.items[0]?.unitPrice || 0;
 
     let targetSizes: string[];
     if (preset === "kids") {
@@ -453,13 +464,13 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
 
     const newItems: DeliveryActItem[] = targetSizes.map((sz, i) => ({
       id: `item-sz-${Date.now()}-${i}`,
-      sku: `${cleanBaseSku}-${sz}`,
-      name: `${cleanBaseName} (${sz})`,
+      sku: cleanBaseSku ? `${cleanBaseSku}-${sz}` : "",
+      name: cleanBaseName ? `${cleanBaseName} (${sz})` : "",
       size: sz,
       unit: form.unit || "pcs",
-      quantity: 1000,
+      quantity: 0,
       unitPrice: basePrice,
-      vatRate: 12,
+      vatRate: form.vatRate,
     }));
 
     setForm((prev) => {
@@ -503,54 +514,43 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
 
   const isDraft = !form.id || form.id.startsWith("draft-") || form.id.startsWith("new-") || form.id === "NEW";
 
-  const handleSave = () => {
-    let finalId = form.id;
-    if (isDraft) {
-      const yearSuffix = new Date().getFullYear().toString().slice(-2);
-      let maxSf = 0;
-      for (const a of deliveryActs) {
-        const m = a.id?.match(new RegExp(`^SF-${yearSuffix}-(\\d+)$`, "i"));
-        if (m) {
-          const n = parseInt(m[1], 10);
-          if (n > maxSf) maxSf = n;
-        }
-      }
-      finalId = `SF-${yearSuffix}-${String(maxSf + 1).padStart(4, "0")}`;
-    }
+  const [isSaving, setIsSaving] = useState(false);
+
+  const persistAct = async (posting: boolean) => {
+    if (isSaving || isPosted) return;
     const updated: DeliveryActRecord = {
       ...form,
-      id: finalId,
+      product: form.items[0]?.name || "",
       quantity: totals.totalQty,
       subtotal: totals.subtotal,
       vatAmount: totals.vatAmount,
       totalAmount: totals.totalAmount,
+      status: posting ? "Signed & Stamped" : form.status,
     };
-    upsertDeliveryAct(updated);
-    if (saveDeliveryActAsync) {
-      saveDeliveryActAsync(updated);
+    const failedTitle = posting ? "Faktura o'tkazilmadi" : "Faktura saqlanmadi";
+    const problem = deliveryActProblem(updated, posting);
+    if (problem) {
+      addNotification({ title: failedTitle, description: problem, severity: "error" });
+      return;
     }
-    if (isDraft) {
-      replaceTabId(tab.id, finalId, `${finalId}: ${updated.customer || "Dalolatnoma"}`, updated);
-      setForm(updated);
+    setIsSaving(true);
+    const result = await saveDeliveryActAsync(updated);
+    setIsSaving(false);
+    if (!result.success) {
+      addNotification({ title: failedTitle, description: result.error, severity: "error" });
+      return;
     }
-    setTabUnsaved(tab.id, false);
+    const saved = { ...updated, id: result.docNo };
+    setForm(saved);
+    if (result.docNo !== tab.id) {
+      replaceTabId(tab.id, result.docNo, `${result.docNo}: ${saved.customer}`, saved);
+    } else {
+      setTabUnsaved(tab.id, false);
+    }
   };
 
-  const handlePostAct = () => {
-    const updated: DeliveryActRecord = {
-      ...form,
-      quantity: totals.totalQty,
-      subtotal: totals.subtotal,
-      vatAmount: totals.vatAmount,
-      totalAmount: totals.totalAmount,
-    };
-    upsertDeliveryAct(updated);
-    postDeliveryAct(updated.id);
-    if (saveDeliveryActAsync) {
-      saveDeliveryActAsync({ ...updated, status: "Signed & Stamped" });
-    }
-    setTabUnsaved(tab.id, false);
-  };
+  const handleSave = () => persistAct(false);
+  const handlePostAct = () => persistAct(true);
 
   const handleNavigateToOrder = () => {
     if (!form.orderId) return;
@@ -683,6 +683,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
                   render={
                     <Button
                       onClick={handleSave}
+                      disabled={isSaving}
                       variant="outline"
                       size="icon-sm"
                       className="h-7 w-7 cursor-pointer"
@@ -699,7 +700,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
 
             <Button
               onClick={handlePostAct}
-              disabled={isPosted}
+              disabled={isPosted || isSaving}
               size="sm"
               className="h-7 px-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-xs gap-1.5 shadow-none cursor-pointer"
             >
@@ -775,7 +776,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
                 </div>
                 <div className="space-y-1 col-span-2">
                   <Label className="text-[11px] text-muted-foreground flex items-center justify-between">
-                    <span>Ish buyurtmasi / Work Order (WO) *</span>
+                    <span>Ish buyurtmasi / Work Order (WO)</span>
                     {form.workOrderId && (
                       <span className="text-[10px] text-primary font-mono font-medium">
                         Texnologik xarita biriktirilgan
@@ -787,13 +788,14 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
                       value={form.workOrderId}
                       readOnly={isPosted}
                       onChange={(e) => handleFieldChange("workOrderId", e.target.value)}
-                      placeholder="Masalan: WOOF-26-0351"
+                      placeholder="WO raqami"
                       className="h-7 text-xs font-mono font-semibold"
                     />
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={handleNavigateToWorkOrder}
+                      disabled={!form.workOrderId}
                       className="h-7 px-2.5 text-xs gap-1.5 shrink-0 cursor-pointer"
                       title="Ish buyurtmasiga o'tish (WO)"
                     >
@@ -997,7 +999,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
             {/* Footer Totals Bar */}
             <div className="px-3 py-2 bg-muted/40 border-t border-border flex flex-wrap items-center justify-between gap-4">
               <div className="text-[11px] text-muted-foreground">
-                {form.notes || "Izoh: Mahsulot to'liq hajmda va sifat nazorati (OTK) tasdig'i bilan topshirildi."}
+                {form.notes}
               </div>
               <div className="flex items-center gap-5 font-mono text-xs">
                 <div>
@@ -1034,7 +1036,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
                 № {isDraft ? "Yangi (Avtomatik)" : form.id} • {form.date} yil
               </div>
               <div className="text-[11px] text-muted-foreground">
-                Shartnoma: {form.contractNo} | Ish buyurtmasi (WO): {form.workOrderId}
+                Shartnoma: {form.contractNo || "—"} | Ish buyurtmasi (WO): {form.workOrderId || "—"}
               </div>
             </div>
 
@@ -1048,18 +1050,18 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
                 <div>Manzil: Toshkent sh., Amir Temur ko'chasi, 12-uy</div>
                 <div className="font-mono">STIR (INN): 301224890 • QQS kodi: 326010019281</div>
                 <div className="font-mono">H/R: 20208000900451120001 • MFO: 00401</div>
-                <div>Chiqim ombori: {form.warehouse}</div>
+                <div>Chiqim ombori: {form.warehouse || "—"}</div>
               </div>
 
               <div className="space-y-1">
                 <div className="font-semibold text-muted-foreground uppercase text-[10px]">
                   {t("buyerLabel")}
                 </div>
-                <div className="font-bold text-sm">{form.customer}</div>
-                <div className="font-mono">STIR (INN): {form.customerTin}</div>
-                <div>Shartnoma №: {form.contractNo}</div>
-                <div>Yetkazib berish: {form.carrier} ({form.driverName})</div>
-                <div>Qabul qiluvchi: {form.recipientName}</div>
+                <div className="font-bold text-sm">{form.customer || "—"}</div>
+                <div className="font-mono">STIR (INN): {form.customerTin || "—"}</div>
+                <div>Shartnoma №: {form.contractNo || "—"}</div>
+                <div>Yetkazib berish: {[form.carrier, form.driverName && `(${form.driverName})`].filter(Boolean).join(" ") || "—"}</div>
+                <div>Qabul qiluvchi: {form.recipientName || "—"}</div>
               </div>
             </div>
 
@@ -1124,7 +1126,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
                   <span className="font-mono">M.O'. (Muhr)</span>
                 </div>
                 <div className="text-[11px] text-muted-foreground">
-                  Ombor yuk xati №: <span className="font-mono font-semibold text-foreground">{linkedShipment?.id || "Tasdiqlangach beriladi"}</span>
+                  Ombor yuk xati №: <span className="font-mono font-semibold text-foreground">{linkedShipment?.id || "—"}</span>
                 </div>
               </div>
 
@@ -1156,6 +1158,7 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
               <Button
                 size="sm"
                 onClick={handlePostAct}
+                disabled={isSaving}
                 className="h-7 bg-primary hover:bg-primary/90 text-primary-foreground text-xs gap-1 shrink-0"
               >
                 <Check className="w-3.5 h-3.5" />
@@ -1188,17 +1191,17 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Chiqim ombori:</span>
-                  <span>{form.warehouse}</span>
+                  <span>{form.warehouse || "—"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Mahsulot va miqdor (narxsiz):</span>
                   <span className="font-mono font-semibold">
-                    {form.product} — {totals.totalQty.toLocaleString()} {form.unit}
+                    {form.product || "—"} — {totals.totalQty.toLocaleString()} {form.unit}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Transport / Kuzatuv №:</span>
-                  <span className="font-mono">{linkedShipment?.trackingNo || form.carrier}</span>
+                  <span className="font-mono">{linkedShipment?.trackingNo || form.carrier || "—"}</span>
                 </div>
               </div>
 
@@ -1228,11 +1231,11 @@ export function DeliveryActDetail({ tab }: { tab: DocumentTab }) {
               <div className="bg-muted/40 rounded p-2.5 space-y-1.5 text-xs">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Kontragent:</span>
-                  <span className="font-medium">{form.customer} (STIR: {form.customerTin})</span>
+                  <span className="font-medium">{form.customer || "—"} (STIR: {form.customerTin || "—"})</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Shartnoma:</span>
-                  <span className="font-mono">{form.contractNo}</span>
+                  <span className="font-mono">{form.contractNo || "—"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Hisoblangan qarzdorlik (+Debet):</span>

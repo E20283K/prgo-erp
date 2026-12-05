@@ -56,7 +56,7 @@ export function SalesGrid({ type }: SalesGridProps) {
     ];
     const dataRows = deliveryActs.map((act) => ({
       ...act,
-      linkedShipment: act.linkedShipmentId || "Pending Post",
+      linkedShipment: act.linkedShipmentId || "—",
     }));
 
     return { columns: cols, rows: dataRows };
@@ -146,14 +146,10 @@ export function SalesGrid({ type }: SalesGridProps) {
 
   const handleCreateNew = () => {
     const newAct = createDeliveryActFromOrder({
-      orderId: "CO-00041",
-      workOrderId: "WOOF-26-0351",
-      customer: "Alpha Media Group LLC",
-      product: "A4 Hardcover Catalog 96p",
-      quantity: 5000,
+      customer: "",
+      product: "",
+      quantity: 0,
       unit: "pcs",
-      priceTotal: 14850,
-      currency: "USD",
     });
     openTab({
       id: newAct.id,

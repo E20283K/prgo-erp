@@ -908,7 +908,7 @@
     "openShipment": "Open Warehouse Shipment",
     "warehouseMovementTitle": "1. Warehouse Outbound",
     "financeMovementTitle": "2. Accounts Receivable",
-    "notPostedHint": "Document is not posted yet. Click 'Post & Issue' to generate Warehouse Shipment and record Client Receivable.",
+    "notPostedHint": "The document is not posted.",
     "officialTitle": "TAX INVOICE & WAYBILL",
     "supplierLabel": "Supplier",
     "buyerLabel": "Buyer",

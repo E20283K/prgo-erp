@@ -3804,14 +3804,14 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
                     <DropdownMenuItem
                       onClick={() => {
                         const newAct = createDeliveryActFromOrder({
-                          orderId: data.docNo || tab.id,
-                          workOrderId: data.docNo || tab.id,
-                          customer: formData.customer || "Alpha Media Group LLC",
-                          product: formData.product || "A4 Hardcover Catalog 96p",
-                          quantity: formData.quantity || 5000,
-                          unit: formData.unit || "pcs",
-                          priceTotal: formData.priceTotal || 14850,
-                          currency: formData.currency || "USD",
+                          orderId: data.clientOrderId || queueItem?.clientOrderId || "",
+                          workOrderId: docNo,
+                          customer: formData.customer,
+                          product: formData.product,
+                          quantity: formData.quantity,
+                          unit: formData.unit,
+                          priceTotal: formData.priceTotal,
+                          currency: formData.currency,
                         });
                         openTab({
                           id: newAct.id,

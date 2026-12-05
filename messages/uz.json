@@ -908,7 +908,7 @@
     "openShipment": "Ombor yuk xatini ochish",
     "warehouseMovementTitle": "1. Ombor chiqimi",
     "financeMovementTitle": "2. Debitorlik qarzdorligi",
-    "notPostedHint": "Hujjat o'tkazilmagan. Ombor chiqimi va mijoz qarzdorligini shakllantirish uchun «O'tkazish» tugmasini bosing.",
+    "notPostedHint": "Hujjat o'tkazilmagan.",
     "officialTitle": "HISOBVARAQ-FAKTURA VA YUK XATI",
     "supplierLabel": "Yetkazib beruvchi",
     "buyerLabel": "Xaridor",

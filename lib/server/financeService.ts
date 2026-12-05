@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { eq, desc, and, sql, ilike } from "drizzle-orm";
 import { getCompanyIdByCode, resolveClient, unknownClientMessage } from "./crmService";
+import { deliveryActLineProblem } from "@/lib/deliveryActRules";
 import { getNextDeliveryActNumber, calculateNextNumber, getCurrentYearSuffix, lockNumbering } from "./numberingService";
 import { emitNotification } from "./notificationService";
 import { getCompanyWarehouseName } from "./companyWarehouse";
@@ -110,12 +111,12 @@ export async function getDeliveryActs(companyCode: string = "PRINTGOO"): Promise
     return {
       id: act.docNo || act.id,
       date: act.date,
-      orderId: act.docNo,
-      workOrderId: (act as any).workOrder?.docNo || act.workOrderId || "",
+      orderId: act.workOrder?.clientOrderId || "",
+      workOrderId: act.workOrder?.docNo || "",
       contractNo: act.contractNo || "",
       customer: act.clientName || act.client?.name || "",
       customerTin: act.clientTin || act.client?.tin || "",
-      product: firstItem ? firstItem.name : "Bosma mahsulotlar",
+      product: firstItem ? firstItem.name : "",
       quantity: firstItem ? Number(firstItem.quantity) : 0,
       unit: firstItem ? firstItem.unit : "dona",
       subtotal: resolvedSubtotal,
@@ -217,6 +218,13 @@ export async function upsertDeliveryAct(
   };
 
   const status = data.status ? dbStatusMap[data.status] || "draft" : "draft";
+  if (status === "signed" && data.items) {
+    const lineProblem = deliveryActLineProblem(data.items);
+    if (lineProblem) throw new Error(lineProblem);
+  }
+  // A field the caller does not send keeps its saved value; one sent empty is cleared.
+  const keepOrSet = (value: string | undefined, saved: string | null) =>
+    value === undefined ? saved : value?.trim() || null;
   const rate = Number(data.exchangeRate) || companyExchangeRate(company);
   const snapRounding = (val: number) => {
     const nearestThousand = Math.round(val / 1000) * 1000;
@@ -278,11 +286,11 @@ export async function upsertDeliveryAct(
         clientId: targetClientId,
         clientName: data.customer || existingAct.clientName,
         clientTin: data.customerTin || existingAct.clientTin,
-        contractNo: data.contractNo || existingAct.contractNo,
-        workOrderId: targetWorkOrderId ?? existingAct.workOrderId,
-        carrier: data.carrier || existingAct.carrier,
-        driverName: data.driverName || existingAct.driverName,
-        recipientName: data.recipientName || existingAct.recipientName,
+        contractNo: keepOrSet(data.contractNo, existingAct.contractNo),
+        workOrderId: data.workOrderId === "" ? null : targetWorkOrderId ?? existingAct.workOrderId,
+        carrier: keepOrSet(data.carrier, existingAct.carrier),
+        driverName: keepOrSet(data.driverName, existingAct.driverName),
+        recipientName: keepOrSet(data.recipientName, existingAct.recipientName),
         subtotalUsd: subtotalUsd.toString(),
         subtotalUzs: subtotalUzs.toString(),
         exchangeRate: rate.toString(),
@@ -295,7 +303,7 @@ export async function upsertDeliveryAct(
         warehouse: data.warehouse || existingAct.warehouse,
         status,
         ...(linkedShipmentUuid ? { linkedShipmentId: linkedShipmentUuid } : {}),
-        notes: data.notes || existingAct.notes,
+        notes: keepOrSet(data.notes, existingAct.notes),
         updatedAt: new Date(),
       })
       .where(eq(deliveryActs.id, actId));
@@ -310,7 +318,7 @@ export async function upsertDeliveryAct(
         docNo,
         date,
         clientId: targetClientId,
-        clientName: data.customer || "Noma'lum Mijoz",
+        clientName: data.customer || client.name,
         clientTin: data.customerTin || null,
         contractNo: data.contractNo || null,
         workOrderId: targetWorkOrderId,
@@ -338,13 +346,13 @@ export async function upsertDeliveryAct(
   // Items qo'shish
   if (data.items && data.items.length > 0) {
     const itemRows = data.items.map((it, idx) => {
-      const q = Number(it.quantity) || 1;
+      const q = Number(it.quantity) || 0;
       const p = Number(it.unitPrice) || 0;
       const t = q * p;
       return {
         actId,
-        sku: it.sku || `ITEM-${idx + 1}`,
-        name: it.name || "Bosma mahsulot",
+        sku: it.sku || null,
+        name: it.name || "",
         size: it.size || null,
         unit: it.unit || "dona",
         quantity: q.toString(),
