@@ -4,6 +4,7 @@ import {
   confirmFinishedGoodsReceipt,
   handOverWorkOrderBoxes,
 } from "@/lib/server/warehouseService";
+import { closeRoutelessOrderIfReceived } from "@/lib/server/routelessCloseService";
 import { requireApiUser, WAREHOUSE_READ, WAREHOUSE_WRITE } from "@/lib/server/apiAuth";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +56,12 @@ export async function POST(request: NextRequest) {
       body.locationShelf,
       companyCode
     );
+    // An order without route steps closes once this receipt brings it to the ordered quantity.
+    if (result?.workOrderId) {
+      await closeRoutelessOrderIfReceived(result.companyId, result.workOrderId).catch((e) =>
+        console.warn("[WorkOrder] Marshrutsiz buyurtma yopilmadi:", e)
+      );
+    }
 
     return NextResponse.json({
       success: true,

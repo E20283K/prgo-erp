@@ -102,6 +102,8 @@ interface PackagingDialogProps {
   producedQty?: number;
   /** Every production step is finished: only then the packaging can be completed. */
   routeFinished?: boolean;
+  /** The order has route steps: without them the packer states how much was made. */
+  hasRoute?: boolean;
   /** Hands the packed ("ready") boxes over to the FG warehouse. */
   onHandOver?: (summary: WorkOrderPackagingSummary) => void;
 }
@@ -155,6 +157,7 @@ export function PackagingDialog({
   onOpenPrintModal,
   producedQty,
   routeFinished = false,
+  hasRoute = true,
   onHandOver,
 }: PackagingDialogProps) {
   const [standardCapacity, setStandardCapacity] = useState<number>(500);
@@ -162,8 +165,11 @@ export function PackagingDialog({
   const [packerName, setPackerName] = useState<string>("");
   const [tareKg, setTareKg] = useState<number>(existingPackaging?.tareKg || 0);
   const [preProduced, setPreProduced] = useState<boolean>(Boolean(existingPackaging?.preProduced));
-  // Without production data the plan is the ceiling (keeps legacy orders usable).
-  const effectiveProduced = preProduced ? targetQuantity : producedQty;
+  const [preProducedQty, setPreProducedQty] = useState<number>(existingPackaging?.preProducedQty ?? targetQuantity);
+  // Without a route the packer's stated output is the ceiling (overrun included);
+  // with one, pre-made goods are capped by the plan (keeps legacy orders usable).
+  const statedQty = preProduced && !hasRoute ? Math.max(0, Number(preProducedQty) || 0) : undefined;
+  const effectiveProduced = preProduced ? statedQty ?? targetQuantity : producedQty;
   const packLimit =
     effectiveProduced !== undefined ? Math.min(targetQuantity, Math.max(0, effectiveProduced)) : targetQuantity;
   const employees = useWorkspaceStore((s) => s.employees);
@@ -232,6 +238,7 @@ export function PackagingDialog({
           setBoxType(existingPackaging.boxType || "");
           setTareKg(existingPackaging.tareKg || 0);
           setPreProduced(Boolean(existingPackaging.preProduced));
+          setPreProducedQty(existingPackaging.preProducedQty ?? targetQuantity);
           if (existingPackaging.calibrationMethod === "scale_sample" && existingPackaging.unitWeightGrams) {
             setCalibratedWeight(existingPackaging.unitWeightGrams);
             setSamplePcs(existingPackaging.samplePcs || 100);
@@ -521,7 +528,9 @@ export function PackagingDialog({
     readyBoxes.length === 0
       ? "Topshirishga tayyor quti yo'q"
       : overProducedQty > 0
-      ? `Ishlab chiqarilgandan ${overProducedQty.toLocaleString()} ${unit} ortiq. Jurnalsiz tayyor mahsulot bo'lsa, "Oldindan tayyor" ni belgilang`
+      ? statedQty !== undefined
+        ? `Fakt miqdordan ${overProducedQty.toLocaleString()} ${unit} ortiq qadoqlangan`
+        : `Ishlab chiqarilgandan ${overProducedQty.toLocaleString()} ${unit} ortiq. Jurnalsiz tayyor mahsulot bo'lsa, "Oldindan tayyor" ni belgilang`
       : "";
   const completeBlockReason =
     boxes.length === 0
@@ -549,9 +558,10 @@ export function PackagingDialog({
       sampleWeightGrams: sampleWeightInput ? parseFloat(sampleWeightInput) : undefined,
       tareKg: tareKg > 0 ? tareKg : undefined,
       preProduced: preProduced || undefined,
+      preProducedQty: statedQty,
       boxes,
     };
-  }, [standardCapacity, boxType, boxes, totalPackedQty, targetQuantity, existingPackaging, unitWeightGrams, calibrationMethod, samplePcs, sampleWeightInput, tareKg, preProduced]);
+  }, [standardCapacity, boxType, boxes, totalPackedQty, targetQuantity, existingPackaging, unitWeightGrams, calibrationMethod, samplePcs, sampleWeightInput, tareKg, preProduced, statedQty]);
 
   const handleSaveDraft = () => {
     onSavePackaging(currentSummary, false);
@@ -1053,6 +1063,19 @@ export function PackagingDialog({
                     className="size-3.5 accent-primary"
                   />
                   <span>Oldindan tayyor</span>
+                </label>
+              )}
+              {preProduced && !hasRoute && (
+                <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span>Fakt:</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={preProducedQty}
+                    onChange={(e) => setPreProducedQty(Math.max(0, Number(e.target.value) || 0))}
+                    className="h-6 w-24 px-1.5 font-mono text-xs"
+                  />
+                  <span className="text-[10px]">{unit}</span>
                 </label>
               )}
               {overProducedQty > 0 && (

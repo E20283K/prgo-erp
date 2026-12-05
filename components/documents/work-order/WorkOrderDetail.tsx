@@ -32,6 +32,7 @@ import {
   Truck,
   Send,
   CopyPlus,
+  CheckCheck,
 } from "lucide-react";
 import {
   Dialog,
@@ -164,6 +165,8 @@ import { syncSampleBomRow } from "./utils/sampleBom";
 import { buildReorderDocument } from "./reorder";
 import { buildReprintDocument, type ReprintFaultParty } from "./reprint";
 import { ReprintDialog } from "./dialogs/ReprintDialog";
+import { RoutelessCloseDialog } from "./dialogs/RoutelessCloseDialog";
+import { isAdminRole } from "@/lib/userRole";
 export { getInitialToolingItems };
 
 export function syncBomWithSpecs(
@@ -963,6 +966,11 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
   const canDelete = useMemo(() => {
     return isAdmin || currentUser?.permissions?.production?.delete === true;
   }, [isAdmin, currentUser]);
+
+  // An order without route steps is closed by hand, by an admin or whoever may approve in production.
+  const canCloseRouteless =
+    isAdminRole(currentUser?.role) || currentUser?.permissions?.production?.approve === true;
+  const [isRoutelessCloseOpen, setIsRoutelessCloseOpen] = useState(false);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteMode, setDeleteMode] = useState<"cancel" | "hard_delete">("cancel");
@@ -3835,6 +3843,18 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
                     <span>Telegram guruhga yuborish</span>
                   </DropdownMenuItem>
 
+                  {canCloseRouteless &&
+                    !isDraft &&
+                    operations.length === 0 &&
+                    formData.status !== "Draft" &&
+                    formData.status !== "Cancelled" &&
+                    formData.status !== "Completed" && (
+                      <DropdownMenuItem onClick={() => setIsRoutelessCloseOpen(true)} className="gap-2 cursor-pointer">
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        <span>Marshrutsiz yopish</span>
+                      </DropdownMenuItem>
+                    )}
+
                   <DropdownMenuSeparator />
 
                   <DropdownMenuItem
@@ -4752,6 +4772,21 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
         />
       )}
 
+      {isRoutelessCloseOpen && (
+        <RoutelessCloseDialog
+          isOpen={isRoutelessCloseOpen}
+          onOpenChange={setIsRoutelessCloseOpen}
+          workOrderNo={data.docNo || tab.id}
+          unit={formData.unit || "pcs"}
+          onClosed={(endDate) => {
+            // The server closed it: the form follows, so a later save does not reopen it.
+            setFormData((prev) => ({ ...prev, stage: "Completed", status: "Completed", actualEndDate: endDate }));
+            upsertProductionQueueItem({ id: data.docNo || tab.id, stage: "Completed", status: "Completed", actualEndDate: endDate });
+            addNotification({ title: "Buyurtma yopildi", description: data.docNo || tab.id, severity: "success" });
+          }}
+        />
+      )}
+
       {/* Quick Packaging Dialog */}
       {isPackagingOpen && (
         <PackagingDialog
@@ -4773,6 +4808,7 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
           existingPackaging={formData.packagingData}
           producedQty={getProducedOutputQty(operations, shiftEvents)}
           routeFinished={isProductionRouteFinished(operations)}
+          hasRoute={operations.length > 0}
           onHandOver={handleHandOverPackaging}
           onSavePackaging={(summary, markComplete) => void handleSavePackaging(summary, markComplete)}
           onOpenPrintModal={(summary) => {

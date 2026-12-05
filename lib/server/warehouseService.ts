@@ -2913,7 +2913,8 @@ export async function getPendingFinishedGoodsReceipts(companyCode: string = "PRI
 }
 
 /** Allowed overrun of a print run (business rules §3): ±7% up to 1 000, ±5% up to 10 000, ±3% above. */
-function runTolerance(orderQty: number): number {
+/** Allowed run deviation from the ordered quantity, either way. */
+export function runTolerance(orderQty: number): number {
   if (orderQty <= 1000) return 0.07;
   if (orderQty <= 10_000) return 0.05;
   return 0.03;
@@ -2935,6 +2936,8 @@ export async function handOverFinishedGoods(
     costPricePerUnit?: number;
     locationName?: string;
     boxCount?: number;
+    /** Output the packer stated; counts only for an order without route steps. */
+    statedProducedQty?: number;
   },
   companyCode: string = "PRINTGOO",
   exec: DbExec = db
@@ -2972,7 +2975,8 @@ export async function handOverFinishedGoods(
 
     // Everything handed over so far (in stock, waiting, already shipped) plus this hand-over
     // may not exceed what was made: the ordered run with its allowed overrun, or the final
-    // step's reported good output when that is higher.
+    // step's reported good output when that is higher. An order without route steps has no
+    // reported output: there the packer's stated output stands in for it.
     const [shipped] = current
       ? await tx
           .select({ qty: sql<string>`coalesce(sum(${warehouseShipmentItems.quantity}), 0)` })
@@ -2989,7 +2993,8 @@ export async function handOverFinishedGoods(
       (Number(current?.quantity) || 0) + (Number(current?.pendingQuantity) || 0) + (Number(shipped?.qty) || 0);
     const orderQty = Number(order.quantity) || 0;
     const lastStep = [...(order.operations || [])].sort((a, b) => b.sequence - a.sequence)[0];
-    const limit = Math.max(orderQty * (1 + runTolerance(orderQty)), Number(lastStep?.completedQty) || 0);
+    const statedQty = (order.operations || []).length === 0 ? Number(payload.statedProducedQty) || 0 : 0;
+    const limit = Math.max(orderQty * (1 + runTolerance(orderQty)), Number(lastStep?.completedQty) || 0, statedQty);
     if (handedSoFar + qty > limit + 1e-6) {
       throw new Error(
         `${order.docNo}: topshirilgan miqdor (${fmtQty(handedSoFar + qty)}) ishlab chiqarilgandan ko'p. ` +
@@ -3095,6 +3100,7 @@ export async function handOverWorkOrderBoxes(
         unit: payload.unit,
         costPricePerUnit: payload.costPricePerUnit,
         boxCount: ready.length,
+        statedProducedQty: merged.preProduced ? Number(merged.preProducedQty) || undefined : undefined,
       },
       companyCode,
       tx

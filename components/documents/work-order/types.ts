@@ -455,6 +455,8 @@ export interface WorkOrderPackagingSummary {
   tareKg?: number;
   /** Mahsulot ishlab chiqarish jurnalisiz, oldindan tayyor bo'lgan (eski zaxira) */
   preProduced?: boolean;
+  /** Marshrutsiz buyurtmada qadoqlovchi yozgan fakt ishlab chiqarilgan miqdor (ortiqcha ham shu chegaragacha topshiriladi) */
+  preProducedQty?: number;
   boxes: PackagingBoxItem[];
 }
 
