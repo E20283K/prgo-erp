@@ -53,6 +53,8 @@ import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "./DataGrid";
 import { MaterialImageModal, type MaterialImagePreviewData } from "@/components/documents/MaterialImageModal";
 import { MaterialImageUploadDialog } from "@/components/documents/MaterialImageUploadDialog";
 import { useGridImageHover } from "./GridImageHoverPreview";
+import { buildGridTable, downloadGridCsv, type GridListTable } from "./gridListExport";
+import { GridPrintDialog } from "./GridPrintDialog";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
@@ -126,6 +128,21 @@ const STATUS_LABELS: Record<string, string> = {
   Deficit: "Defitsit",
 };
 const statusLabel = (s: unknown) => STATUS_LABELS[String(s)] || String(s ?? "");
+
+/** Eksport va chop etishdagi jadval sarlavhasi */
+const EXPORT_TITLES: Record<string, string> = {
+  "finished-goods": "Tayyor mahsulot",
+  "stock-balance": "Material qoldig'i",
+  "movements": "Material harakati",
+  "inventory": "Inventarizatsiya",
+  "receipts": "Kirimlar",
+  "shipments": "Chiqimlar",
+  "manifests": "Reyslar",
+  "production-issue": "Sexga berish",
+  "write-offs": "Hisobdan chiqarish",
+  "requirements": "Material ehtiyoji",
+  "carriers": "Tashuvchilar",
+};
 
 interface WarehouseGridProps {
   type: string; // "stock-balance" | "requirements" | "movements" | "inventory" | "receipts" | "shipments" | "finished-goods"
@@ -1085,7 +1102,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     // Status column — color-coded
     if (column.id === "status") {
       const positives = ["In Stock", "Completed", "Received", "Accepted", "Delivered", "Matched", "Active", "Ready for Dispatch", "Partially Shipped", "Covered"];
-      const negatives = ["Critical", "Out of Stock", "Shortage", "Quarantine", "Inactive", "Deficit"];
+      const negatives = ["Critical", "Out of Stock", "Shortage", "Quarantine", "Inactive", "Deficit", "Cancelled"];
       const warnings = ["Low Stock", "In Transit", "Pending", "Inspecting", "Packed", "Dispatched", "Surplus", "Reserved"];
 
       let color = isDark ? "#facc15" : "#a16207"; // default warning
@@ -1327,6 +1344,24 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
       contentAlign: typeof val === "number" ? "right" : "left",
     };
   }, [filteredRows, columns, isDark]);
+
+  const [printTable, setPrintTable] = useState<GridListTable | null>(null);
+
+  /** Belgilangan qatorlar, belgilanmagan bo'lsa filtrdan o'tgan barcha qatorlar */
+  const currentTable = () => {
+    const selected = selection.rows.toArray().filter((i) => i < filteredRows.length);
+    return buildGridTable(
+      EXPORT_TITLES[type] || type,
+      columns,
+      selected.length > 0 ? selected : filteredRows.map((_, i) => i),
+      getContent
+    );
+  };
+
+  const handleExportCsv = () => {
+    const table = currentTable();
+    downloadGridCsv(table, `${table.title} ${new Date().toLocaleDateString("sv-SE")}.csv`);
+  };
 
   const finishedGoodsStats = useMemo(() => {
     const totalStockQty = finishedGoods.reduce((sum, g) => sum + (Number(g.stockQty) || 0), 0);
@@ -1914,11 +1949,26 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
                   className="pl-7 h-7 text-xs bg-background border-input rounded"
                 />
               </div>
-              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleExportCsv}
+                disabled={filteredRows.length === 0}
+                title="CSV"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
                 <Download className="w-3.5 h-3.5 mr-1" />
                 <span>{tCommon("export")}</span>
               </Button>
-              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setPrintTable(currentTable())}
+                disabled={filteredRows.length === 0}
+                title="Chop etish"
+                aria-label="Chop etish"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+              >
                 <Printer className="w-3.5 h-3.5" />
               </Button>
             </div>
@@ -2396,6 +2446,8 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
       {type === 'finished-goods' && (
         <FgImportDialog open={isFgImportOpen} onOpenChange={setIsFgImportOpen} />
       )}
+
+      <GridPrintDialog table={printTable} onClose={() => setPrintTable(null)} />
 
       <DispatchManifestDialog
         open={isDispatchManifestDialogOpen}

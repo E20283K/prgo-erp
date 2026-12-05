@@ -2734,7 +2734,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                 <span className="text-[11px] text-muted-foreground font-medium shrink-0">Tashuvchi:</span>
                 {isLocked ? (
                   <span className="font-medium text-foreground text-xs flex items-center gap-1">
-                    <span>{doc.carrier}</span>
+                    <span>{doc.carrier || "—"}</span>
                     {doc.vehicleNo && doc.vehicleNo !== "—" && (
                       <span className="font-mono text-[10px] px-1 py-0.5 rounded bg-muted font-bold">
                         {doc.vehicleNo}
@@ -2752,7 +2752,7 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                       onSelect={handleSelectCarrierProfile}
                       onAddNew={() => {
                         setCarrierModalData({
-                          name: "PrintGoo Fleet",
+                          name: "",
                           vehicleModel: "",
                           vehicleNo: "",
                           driverName: "",
@@ -2779,8 +2779,8 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
                       size="sm"
                       onClick={() => {
                         setCarrierModalData({
-                          name: doc.carrier || "PrintGoo Fleet #1",
-                          vehicleModel: doc.carrier.includes("(") ? doc.carrier.split("(")[1]?.replace(")", "") || "" : "Furgon",
+                          name: doc.carrier || "",
+                          vehicleModel: doc.carrier?.includes("(") ? doc.carrier.split("(")[1]?.replace(")", "") || "" : "",
                           vehicleNo: doc.vehicleNo || "",
                           driverName: doc.driverName || "",
                           driverPhone: doc.driverPhone || "",

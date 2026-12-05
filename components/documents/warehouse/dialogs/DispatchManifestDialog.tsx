@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DatePicker } from "@/components/ui/date-picker";
 import {
   Select,
   SelectContent,
@@ -46,13 +47,24 @@ import {
   CheckCircle2,
   Send,
   Plus,
+  Ban,
 } from "lucide-react";
 import { CarrierDialog, type CarrierProfile } from "./CarrierDialog";
 import { DispatchRouteSheetDialog } from "./DispatchRouteSheetDialog";
 import type { DispatchManifestSheet } from "../DispatchManifestPDF";
 import { useWorkspaceStore, type WarehouseShipmentRecord } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
-import { attachBlockReason, isPostingManifestStatus, missingDispatchFields } from "@/lib/dispatchManifestRules";
+import {
+  attachBlockReason,
+  isLockedManifestStatus,
+  isPostedShipmentStatus,
+  isPostingManifestStatus,
+  manifestChangeBlockReason,
+  missingDispatchFields,
+  selectableManifestStatuses,
+  MANIFEST_STATUS_LABELS,
+  SHIPMENT_STATUS_LABELS,
+} from "@/lib/dispatchManifestRules";
 
 interface DispatchManifestDialogProps {
   open: boolean;
@@ -64,6 +76,33 @@ interface DispatchManifestDialogProps {
 
 /** Mahalliy sana (YYYY-MM-DD): toISOString() UTC bo'yicha kechagi kunni berishi mumkin */
 const todayIso = () => new Date().toLocaleDateString("sv-SE");
+
+const VALID_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Kiritilgan raqamlarni "SS:DD" ko'rinishiga keltiradi (24 soatlik) */
+function maskTime(raw: string) {
+  const digits = raw.replace(/\D/g, "").slice(0, 4);
+  return digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+}
+
+/** Formaning boshlang'ich qiymatlari: mavjud reysdan yoki bo'sh */
+function initialForm(manifest: any) {
+  return {
+    tripDate: String(manifest?.date || todayIso()),
+    vehiclePlate: String(manifest?.vehiclePlate || ""),
+    vehicleModel: String(manifest?.vehicleModel || ""),
+    driverName: String(manifest?.driverName || ""),
+    driverPhone: String(manifest?.driverPhone || ""),
+    destinationRoute: String(manifest?.destinationRoute || ""),
+    departureTime: String(manifest?.departureTime || ""),
+    packagesInput: Number(manifest?.totalPackages) > 0 ? String(Number(manifest.totalPackages)) : "",
+    weightInput: Number(manifest?.totalWeightKg) > 0 ? String(Number(manifest.totalWeightKg)) : "",
+    status: String(manifest?.status || "Loading"),
+    notes: String(manifest?.notes || ""),
+  };
+}
+
+const selectionSignature = (ids: string[]) => [...ids].sort().join(",");
 
 export function DispatchManifestDialog({
   open,
@@ -87,6 +126,7 @@ export function DispatchManifestDialog({
   );
 
   const [selectedShipmentIds, setSelectedShipmentIds] = useState<string[]>([]);
+  const [tripDate, setTripDate] = useState(todayIso);
   const [vehiclePlate, setVehiclePlate] = useState("");
   const [vehicleModel, setVehicleModel] = useState("");
   const [driverName, setDriverName] = useState("");
@@ -102,7 +142,11 @@ export function DispatchManifestDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showRequired, setShowRequired] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const seededSelectionRef = useRef("");
+  /** Oyna ochilgandagi holat: yopishda o'zgarish borligini aniqlash uchun */
+  const baselineRef = useRef({ form: "", selection: "" });
 
   // Chiqim raqami (SHP-26-0001) kompaniyalar o'rtasida takrorlanadi — tanlov faqat bazadagi UUID bo'yicha.
   const keyOf = (s: any): string => s.dbId || s.id;
@@ -125,6 +169,11 @@ export function DispatchManifestDialog({
   const isLinkedHere = (s: WarehouseShipmentRecord): boolean =>
     Boolean(manifest) && (s.manifestId === manifest.dbId || s.manifestId === manifest.id);
   const isSelectable = (s: WarehouseShipmentRecord): boolean => isLinkedHere(s) || !attachBlockReason(s);
+  /** Shu reysda qoldiqdan yechilgan chiqim: belgini yechib bo'lmaydi */
+  const isPinned = (s: WarehouseShipmentRecord): boolean => isLinkedHere(s) && isPostedShipmentStatus(s.status);
+
+  const currentStatus: string | null = manifest ? manifest.status || "Draft" : null;
+  const isLocked = isLockedManifestStatus(currentStatus);
 
   // Har bir ochilish alohida sessiya: forma faqat sessiya almashganda to'ldiriladi,
   // store qayta yuklanishi kiritilayotgan qiymatlarni o'chirmaydi.
@@ -140,16 +189,21 @@ export function DispatchManifestDialog({
     setNewCarrier(null);
     setShowRequired(false);
     setPendingStatus(null);
-    setVehiclePlate(manifest?.vehiclePlate || "");
-    setVehicleModel(manifest?.vehicleModel || "");
-    setDriverName(manifest?.driverName || "");
-    setDriverPhone(manifest?.driverPhone || "");
-    setDestinationRoute(manifest?.destinationRoute || "");
-    setDepartureTime(manifest?.departureTime || "");
-    setPackagesInput(Number(manifest?.totalPackages) > 0 ? String(Number(manifest.totalPackages)) : "");
-    setWeightInput(Number(manifest?.totalWeightKg) > 0 ? String(Number(manifest.totalWeightKg)) : "");
-    setStatus(manifest?.status || "Loading");
-    setNotes(manifest?.notes || "");
+    setConfirmCancel(false);
+    setConfirmDiscard(false);
+    const initial = initialForm(manifest);
+    baselineRef.current.form = JSON.stringify(Object.values(initial));
+    setTripDate(initial.tripDate);
+    setVehiclePlate(initial.vehiclePlate);
+    setVehicleModel(initial.vehicleModel);
+    setDriverName(initial.driverName);
+    setDriverPhone(initial.driverPhone);
+    setDestinationRoute(initial.destinationRoute);
+    setDepartureTime(initial.departureTime);
+    setPackagesInput(initial.packagesInput);
+    setWeightInput(initial.weightInput);
+    setStatus(initial.status);
+    setNotes(initial.notes);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionKey]);
 
@@ -159,12 +213,16 @@ export function DispatchManifestDialog({
       return;
     }
     if (seededSelectionRef.current === sessionKey) return;
-    setSelectedShipmentIds([]);
+    const seed = (ids: string[]) => {
+      baselineRef.current.selection = selectionSignature(ids);
+      setSelectedShipmentIds(ids);
+    };
+    seed([]);
     if (warehouseShipments.length === 0) return;
     seededSelectionRef.current = sessionKey;
 
     if (manifest) {
-      setSelectedShipmentIds(warehouseShipments.filter(isLinkedHere).map(keyOf));
+      seed(warehouseShipments.filter(isLinkedHere).map(keyOf));
       return;
     }
 
@@ -175,7 +233,7 @@ export function DispatchManifestDialog({
     const found = warehouseShipments.filter((s) => keys.includes(keyOf(s)));
     const eligible = found.filter(isSelectable);
     const accepted = eligible.filter((s) => s.companyId === eligible[0]?.companyId);
-    setSelectedShipmentIds(accepted.map(keyOf));
+    seed(accepted.map(keyOf));
     const skipped = requested.length - accepted.length;
     if (skipped > 0) {
       addNotification({
@@ -196,8 +254,10 @@ export function DispatchManifestDialog({
   const scopeCompanyId: string | undefined = manifest?.companyId || selectedShipments[0]?.companyId;
 
   const candidateShipments = useMemo(() => {
-    return warehouseShipments.filter(
-      (s) => (!scopeCompanyId || !s.companyId || s.companyId === scopeCompanyId) && isSelectable(s)
+    return warehouseShipments.filter((s) =>
+      isLocked
+        ? isLinkedHere(s)
+        : (!scopeCompanyId || !s.companyId || s.companyId === scopeCompanyId) && isSelectable(s)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [warehouseShipments, manifest, scopeCompanyId]);
@@ -206,14 +266,23 @@ export function DispatchManifestDialog({
   const totalPackages = Math.round(Number(packagesInput) || 0);
   const totalWeightKg = Number(weightInput.replace(",", ".")) || 0;
   const missingFields = missingDispatchFields({ vehiclePlate, driverName });
+  // Eski erkin matnli qiymatga tegilmagan bo'lsa saqlashga to'sqinlik qilmaydi
+  const timeInvalid =
+    departureTime !== "" && !VALID_TIME.test(departureTime) && departureTime !== (manifest?.departureTime || "");
   const plateInvalid = showRequired && !vehiclePlate.trim();
   const driverInvalid = showRequired && !driverName.trim();
-  const toBePosted = selectedShipments.filter((s) => !["Dispatched", "In Transit", "Delivered"].includes(s.status));
+  const toBePosted = selectedShipments.filter((s) => !isPostedShipmentStatus(s.status));
+
+  const pinnedKeys = warehouseShipments.filter(isPinned).map(keyOf);
+  const hasPosted = pinnedKeys.length > 0;
+  const statusOptions = selectableManifestStatuses(currentStatus, hasPosted);
+  const cancelBlockReason = currentStatus ? manifestChangeBlockReason(currentStatus, "Cancelled", hasPosted) : null;
 
   // Raqamni faqat server beradi
   const manifestNumber: string | null = manifest ? manifest.manifestNumber || manifest.id : null;
 
   const handleToggleShipment = (id: string) => {
+    if (isLocked || pinnedKeys.includes(id)) return;
     setSelectedShipmentIds((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
@@ -224,8 +293,11 @@ export function DispatchManifestDialog({
   const selectAllKeys = candidateShipments.filter((s) => s.companyId === selectAllCompanyId).map(keyOf);
   const allSelected = selectAllKeys.length > 0 && selectAllKeys.every((k) => selectedShipmentIds.includes(k));
 
+  const canSelectAll = !isLocked && selectAllKeys.some((k) => !pinnedKeys.includes(k));
+
   const handleSelectAll = () => {
-    setSelectedShipmentIds(allSelected ? [] : selectAllKeys);
+    if (!canSelectAll) return;
+    setSelectedShipmentIds(allSelected ? pinnedKeys : selectAllKeys);
   };
 
   const activeCarriers = carriersList.filter((c) => c.isActive !== false);
@@ -269,7 +341,7 @@ export function DispatchManifestDialog({
     const companyName: string = manifest?.companyName || selectedShipments[0]?.companyName || "";
     setRouteSheet({
       manifestNumber,
-      date: manifest?.date || todayIso(),
+      date: tripDate,
       status,
       company: companiesList.find((c) => c.id === scopeCompanyId || c.name === companyName) || null,
       companyName,
@@ -289,7 +361,11 @@ export function DispatchManifestDialog({
   /** O'tkazadigan holatlar majburiy maydonlar va tasdiqdan keyin saqlanadi */
   const requestSave = (overrideStatus?: string) => {
     const finalStatus = overrideStatus || status || "Loading";
-    const changesStock = isPostingManifestStatus(finalStatus) && (finalStatus !== manifest?.status || toBePosted.length > 0);
+    if (timeInvalid) {
+      addNotification({ title: "Jo'nash vaqti noto'g'ri", description: "Vaqtni 00:00 – 23:59 oralig'ida kiriting.", severity: "warning" });
+      return;
+    }
+    const changesStock = isPostingManifestStatus(finalStatus) && (finalStatus !== currentStatus || toBePosted.length > 0);
     if (isPostingManifestStatus(finalStatus) && missingFields.length > 0) {
       setShowRequired(true);
       addNotification({
@@ -316,12 +392,11 @@ export function DispatchManifestDialog({
       return;
     }
     const finalStatus = overrideStatus || status || "Loading";
-    try {
-      setIsSubmitting(true);
-      const manifestPayload = {
+    await submitManifest(
+      {
         id: manifest?.dbId || manifest?.id,
-        manifestNumber: manifest ? (manifest.manifestNumber || manifest.id) : "",
-        date: manifest?.date || todayIso(),
+        manifestNumber: manifestNumber || "",
+        date: tripDate,
         vehiclePlate,
         vehicleModel,
         driverName,
@@ -335,17 +410,45 @@ export function DispatchManifestDialog({
         notes,
         shipmentIds: selectedShipmentIds,
         companyId: manifest?.companyId || selectedShipments[0]?.companyId || (activeCompanyId !== "ALL" ? activeCompanyId : undefined),
-      };
+      },
+      "Reys saqlandi",
+      (savedNo) => `${savedNo} reysiga ${selectedShipments.length} ta yuk biriktirildi.`
+    );
+  };
 
-      const res = await upsertDispatchManifestAsync(manifestPayload);
+  /** Bekor qilishda formadagi saqlanmagan o'zgarishlar emas, bazadagi qiymatlar qoladi */
+  const handleCancelManifest = () =>
+    submitManifest(
+      {
+        id: manifest.dbId || manifest.id,
+        manifestNumber: manifestNumber || "",
+        date: manifest.date,
+        vehiclePlate: manifest.vehiclePlate,
+        vehicleModel: manifest.vehicleModel,
+        driverName: manifest.driverName,
+        driverPhone: manifest.driverPhone,
+        destinationRoute: manifest.destinationRoute,
+        departureTime: manifest.departureTime,
+        status: "Cancelled",
+        totalShipmentsCount: 0,
+        totalPackages: manifest.totalPackages,
+        totalWeightKg: manifest.totalWeightKg,
+        notes: manifest.notes,
+        shipmentIds: [],
+        companyId: manifest.companyId,
+      },
+      "Reys bekor qilindi",
+      (savedNo) => `${savedNo} reysidagi chiqimlar bo'shatildi.`
+    );
+
+  const submitManifest = async (payload: Record<string, unknown>, title: string, describe: (savedNo: string) => string) => {
+    try {
+      setIsSubmitting(true);
+      const res = await upsertDispatchManifestAsync(payload);
       const isSuccess = typeof res === "boolean" ? res : Boolean(res?.success);
       if (isSuccess) {
-        const savedNo = (typeof res === "object" && res?.manifestNumber) || manifestPayload.manifestNumber;
-        addNotification({
-          title: "Reys saqlandi",
-          description: `${savedNo} reysiga ${selectedShipments.length} ta yuk muvaffaqiyatli biriktirildi.`,
-          severity: "success",
-        });
+        const savedNo = (typeof res === "object" && res?.manifestNumber) || String(payload.manifestNumber || "");
+        addNotification({ title, description: describe(savedNo), severity: "success" });
         onOpenChange(false);
       } else {
         const errDesc = (typeof res === "object" && res?.error) ? res.error : "Reysni saqlashda server xatoligi yuz berdi. Iltimos qayta urinib ko'ring.";
@@ -367,8 +470,18 @@ export function DispatchManifestDialog({
     }
   };
 
+  /** Yopish: saqlanmagan o'zgarish bo'lsa avval so'raladi */
+  const requestClose = () => {
+    const form = JSON.stringify([tripDate, vehiclePlate, vehicleModel, driverName, driverPhone, destinationRoute, departureTime, packagesInput, weightInput, status, notes]);
+    const dirty =
+      !isLocked &&
+      (form !== baselineRef.current.form || selectionSignature(selectedShipmentIds) !== baselineRef.current.selection);
+    if (dirty) setConfirmDiscard(true);
+    else onOpenChange(false);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
       <DialogContent className="sm:max-w-4xl p-0 gap-0 border-border bg-card">
         {/* Header */}
         <DialogHeader className="pl-4 pr-10 py-2.5 border-b border-border bg-muted/30 flex flex-row items-center justify-between">
@@ -401,7 +514,7 @@ export function DispatchManifestDialog({
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-medium text-muted-foreground">Avtoparkdan tanlash:</span>
                 <Select value={selectedCarrierId} onValueChange={(v) => v && handleCarrierPresetSelect(String(v))}>
-                  <SelectTrigger className="h-7 w-56 text-xs" disabled={activeCarriers.length === 0}>
+                  <SelectTrigger className="h-7 w-56 text-xs" disabled={isLocked || activeCarriers.length === 0}>
                     <SelectValue placeholder={activeCarriers.length === 0 ? "Avtopark bo'sh" : "Mashina va haydovchi..."} />
                   </SelectTrigger>
                   <SelectContent className="min-w-96">
@@ -416,6 +529,7 @@ export function DispatchManifestDialog({
                   variant="outline"
                   size="sm"
                   onClick={openNewCarrier}
+                  disabled={isLocked}
                   className="h-7 text-xs px-2 gap-1.5"
                 >
                   <Plus className="size-3.5" />
@@ -426,13 +540,15 @@ export function DispatchManifestDialog({
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-medium text-muted-foreground">Reys holati:</span>
                 <Select value={status} onValueChange={(v) => v && setStatus(String(v))}>
-                  <SelectTrigger className="h-7 w-40 text-xs font-medium">
+                  <SelectTrigger className="h-7 w-40 text-xs font-medium" disabled={isLocked}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Loading" className="text-xs">Yuklanmoqda</SelectItem>
-                    <SelectItem value="Dispatched" className="text-xs">Yo&apos;lda</SelectItem>
-                    <SelectItem value="Delivered" className="text-xs">Yetkazildi</SelectItem>
+                    {statusOptions.map((value) => (
+                      <SelectItem key={value} value={value} className="text-xs">
+                        {MANIFEST_STATUS_LABELS[value]}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -448,6 +564,7 @@ export function DispatchManifestDialog({
                 <Input
                   value={vehiclePlate}
                   onChange={(e) => setVehiclePlate(e.target.value)}
+                  disabled={isLocked}
                   placeholder="00 A 000 AA"
                   aria-invalid={plateInvalid}
                   className="h-7 text-xs font-mono mt-1"
@@ -459,6 +576,7 @@ export function DispatchManifestDialog({
                 <Input
                   value={vehicleModel}
                   onChange={(e) => setVehicleModel(e.target.value)}
+                  disabled={isLocked}
                   placeholder="Rusum"
                   className="h-7 text-xs mt-1"
                 />
@@ -472,6 +590,7 @@ export function DispatchManifestDialog({
                 <Input
                   value={driverName}
                   onChange={(e) => setDriverName(e.target.value)}
+                  disabled={isLocked}
                   placeholder="F.I.Sh."
                   aria-invalid={driverInvalid}
                   className="h-7 text-xs mt-1"
@@ -486,12 +605,13 @@ export function DispatchManifestDialog({
                 <Input
                   value={driverPhone}
                   onChange={(e) => setDriverPhone(e.target.value)}
+                  disabled={isLocked}
                   placeholder="+998"
                   className="h-7 text-xs font-mono mt-1"
                 />
               </div>
 
-              <div className="md:col-span-3">
+              <div className="md:col-span-2">
                 <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
                   <MapPin className="size-3 text-muted-foreground" />
                   Yo&apos;nalish
@@ -499,8 +619,19 @@ export function DispatchManifestDialog({
                 <Input
                   value={destinationRoute}
                   onChange={(e) => setDestinationRoute(e.target.value)}
+                  disabled={isLocked}
                   placeholder="Manzil"
                   className="h-7 text-xs mt-1"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground">Reys sanasi</label>
+                <DatePicker
+                  value={tripDate}
+                  onChange={(v) => v && setTripDate(v)}
+                  disabled={isLocked}
+                  className="h-7 font-mono mt-1"
                 />
               </div>
 
@@ -508,9 +639,22 @@ export function DispatchManifestDialog({
                 <label className="text-[11px] font-medium text-muted-foreground">Jo&apos;nash vaqti</label>
                 <Input
                   value={departureTime}
-                  onChange={(e) => setDepartureTime(e.target.value)}
+                  onChange={(e) => setDepartureTime(maskTime(e.target.value))}
+                  inputMode="numeric"
                   placeholder="00:00"
+                  aria-invalid={timeInvalid}
+                  disabled={isLocked}
                   className="h-7 text-xs font-mono mt-1"
+                />
+              </div>
+
+              <div className="md:col-span-4">
+                <label className="text-[11px] font-medium text-muted-foreground">Izoh</label>
+                <Input
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  disabled={isLocked}
+                  className="h-7 text-xs mt-1"
                 />
               </div>
             </div>
@@ -525,6 +669,7 @@ export function DispatchManifestDialog({
                   variant="ghost"
                   size="sm"
                   onClick={handleSelectAll}
+                  disabled={!canSelectAll}
                   className="h-6 text-[11px] text-primary px-2"
                 >
                   {allSelected ? "Barchasini yechish" : "Barchasini tanlash"}
@@ -539,6 +684,7 @@ export function DispatchManifestDialog({
                         <Checkbox
                           checked={allSelected}
                           onCheckedChange={handleSelectAll}
+                          disabled={!canSelectAll}
                         />
                       </TableHead>
                       <TableHead className="text-[11px] font-semibold text-muted-foreground px-2 h-7">Chiqim №</TableHead>
@@ -552,12 +698,13 @@ export function DispatchManifestDialog({
                     {candidateShipments.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={6} className="text-center py-6 text-xs text-muted-foreground">
-                          Tayyor chiqim hujjatlari topilmadi
+                          {isLocked ? "Chiqim yo'q" : "Tayyor chiqim hujjatlari topilmadi"}
                         </TableCell>
                       </TableRow>
                     ) : (
                       candidateShipments.map((s) => {
                         const isSelected = selectedShipmentIds.includes(keyOf(s));
+                        const isFixed = isLocked || isPinned(s);
                         const itemsSummary = Array.isArray(s.items) && s.items.length > 0
                           ? s.items.map((i: any) => `${i.name} (${Number(i.quantity ?? i.shippedQty).toLocaleString()})`).join(", ")
                           : s.product || "Mahsulot";
@@ -570,12 +717,14 @@ export function DispatchManifestDialog({
                           <TableRow
                             key={keyOf(s)}
                             onClick={() => handleToggleShipment(keyOf(s))}
-                            className="h-7 border-b border-border hover:bg-muted/30 cursor-pointer"
+                            title={!isLocked && isFixed ? "Jo'natilgan chiqim reysdan olib tashlanmaydi" : undefined}
+                            className={`h-7 border-b border-border hover:bg-muted/30 ${isFixed ? "" : "cursor-pointer"}`}
                           >
                             <TableCell className="px-2 py-1 text-center" onClick={(e) => e.stopPropagation()}>
                               <Checkbox
                                 checked={isSelected}
                                 onCheckedChange={() => handleToggleShipment(keyOf(s))}
+                                disabled={isFixed}
                               />
                             </TableCell>
                             <TableCell className="px-2 py-1 font-mono text-xs font-semibold text-primary">
@@ -592,7 +741,7 @@ export function DispatchManifestDialog({
                             </TableCell>
                             <TableCell className="px-2 py-1 text-center">
                               <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-medium">
-                                {s.status === "Packed" ? "Tayyor" : s.status === "Reserved" ? "Band" : s.status === "Picking" ? "Terilmoqda" : s.status === "Dispatched" ? "Yo'lda" : s.status}
+                                {SHIPMENT_STATUS_LABELS[s.status] || s.status}
                               </Badge>
                             </TableCell>
                           </TableRow>
@@ -616,6 +765,7 @@ export function DispatchManifestDialog({
                   onChange={(e) => setPackagesInput(e.target.value.replace(/\D/g, ""))}
                   inputMode="numeric"
                   placeholder="0"
+                  disabled={isLocked}
                   className="h-7 w-20 text-xs font-mono text-right"
                 />
               </label>
@@ -626,6 +776,7 @@ export function DispatchManifestDialog({
                   onChange={(e) => setWeightInput(e.target.value.replace(/[^\d.,]/g, ""))}
                   inputMode="decimal"
                   placeholder="0"
+                  disabled={isLocked}
                   className="h-7 w-24 text-xs font-mono text-right"
                 />
               </label>
@@ -634,36 +785,55 @@ export function DispatchManifestDialog({
 
         {/* Footer */}
         <DialogFooter className="mx-0 mb-0 px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between sm:justify-between">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            className="h-7 text-xs px-3"
-          >
-            Yopish
-          </Button>
-
           <div className="flex items-center gap-2">
             <Button
-              size="sm"
               variant="outline"
-              disabled={selectedShipmentIds.length === 0 || isSubmitting}
-              onClick={() => requestSave()}
-              className="h-7 text-xs px-3 gap-1.5 font-medium"
-            >
-              <CheckCircle2 className="size-3.5" />
-              <span>Saqlash ({selectedShipmentIds.length})</span>
-            </Button>
-            <Button
               size="sm"
-              disabled={selectedShipmentIds.length === 0 || isSubmitting}
-              onClick={() => requestSave("Dispatched")}
-              className="h-7 text-xs px-3 bg-blue-600 hover:bg-blue-700 text-white gap-1.5 font-medium shadow-none"
+              onClick={requestClose}
+              className="h-7 text-xs px-3"
             >
-              <Send className="size-3.5" />
-              <span>Reysni jo&apos;natish</span>
+              Yopish
             </Button>
+            {manifest && !isLocked && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmCancel(true)}
+                disabled={Boolean(cancelBlockReason) || isSubmitting}
+                title={cancelBlockReason || undefined}
+                className="h-7 text-xs px-2 gap-1.5 text-destructive hover:text-destructive"
+              >
+                <Ban className="size-3.5" />
+                <span>Bekor qilish</span>
+              </Button>
+            )}
           </div>
+
+          {!isLocked && (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={selectedShipmentIds.length === 0 || isSubmitting}
+                onClick={() => requestSave()}
+                className="h-7 text-xs px-3 gap-1.5 font-medium"
+              >
+                <CheckCircle2 className="size-3.5" />
+                <span>Saqlash ({selectedShipmentIds.length})</span>
+              </Button>
+              {currentStatus !== "Dispatched" && (
+                <Button
+                  size="sm"
+                  disabled={selectedShipmentIds.length === 0 || isSubmitting}
+                  onClick={() => requestSave("Dispatched")}
+                  className="h-7 text-xs px-3 bg-blue-600 hover:bg-blue-700 text-white gap-1.5 font-medium shadow-none"
+                >
+                  <Send className="size-3.5" />
+                  <span>Reysni jo&apos;natish</span>
+                </Button>
+              )}
+            </div>
+          )}
         </DialogFooter>
 
         <AlertDialog open={pendingStatus !== null} onOpenChange={(o) => !o && setPendingStatus(null)}>
@@ -683,13 +853,13 @@ export function DispatchManifestDialog({
                   </>
                 )}
                 {pendingStatus === "Delivered"
-                  ? "Yetkazilgan chiqimni bekor qilib bo'lmaydi."
+                  ? "Yetkazilgan reys va chiqimlar o'zgartirilmaydi."
                   : toBePosted.length === 0 && "Reys holati o'zgaradi."}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel size="sm" className="h-7 text-xs px-3">
-                Bekor qilish
+                Qaytish
               </AlertDialogCancel>
               <AlertDialogAction
                 size="sm"
@@ -702,6 +872,59 @@ export function DispatchManifestDialog({
                 }}
               >
                 Tasdiqlash
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-sm">Reys bekor qilinsinmi?</AlertDialogTitle>
+              <AlertDialogDescription className="text-xs">
+                {selectedShipments.length > 0 && "Chiqimlar reysdan bo'shatiladi. "}
+                Bekor qilingan reys tiklanmaydi.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel size="sm" className="h-7 text-xs px-3">
+                Qaytish
+              </AlertDialogCancel>
+              <AlertDialogAction
+                size="sm"
+                variant="destructive"
+                className="h-7 text-xs px-3"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setConfirmCancel(false);
+                  handleCancelManifest();
+                }}
+              >
+                Reysni bekor qilish
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-sm">O&apos;zgarishlar saqlanmasinmi?</AlertDialogTitle>
+              <AlertDialogDescription className="text-xs">Kiritilgan qiymatlar yo&apos;qoladi.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel size="sm" className="h-7 text-xs px-3">
+                Qaytish
+              </AlertDialogCancel>
+              <AlertDialogAction
+                size="sm"
+                className="h-7 text-xs px-3"
+                onClick={() => {
+                  setConfirmDiscard(false);
+                  onOpenChange(false);
+                }}
+              >
+                Saqlamay yopish
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

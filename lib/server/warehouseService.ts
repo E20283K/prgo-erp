@@ -28,7 +28,13 @@ import { DEFAULT_WAREHOUSE_NAME, getCompanyWarehouse, getCompanyWarehouseName } 
 import { SHOP_COUNT_TOLERANCE, isShopLocation, varianceRatio } from "@/lib/shopFloor";
 import { normalizeFormat, piecesPerSheet } from "@/lib/paperWeight";
 import { isReadyBox, mergeWarehouseBoxStates } from "@/lib/workOrderBoxes";
-import { attachBlockReason, isPostingManifestStatus, missingDispatchFields } from "@/lib/dispatchManifestRules";
+import {
+  attachBlockReason,
+  isPostedShipmentStatus,
+  isPostingManifestStatus,
+  manifestChangeBlockReason,
+  missingDispatchFields,
+} from "@/lib/dispatchManifestRules";
 import { upsertDeliveryAct, cancelDeliveryAct, getCompanyVatRate } from "./financeService";
 import { applySalePostedEffects, reverseSalePostedEffects } from "./tradingService";
 import { getCompanyIdByCode as resolveCompanyId, resolveClient, unknownClientMessage } from "./crmService";
@@ -779,7 +785,7 @@ export async function getWarehouseShipments(companyCode: string = "ALL") {
       quantity: totalQty,
       unit: items[0]?.unit || "pcs",
       from: s.fromLocationName || "",
-      carrier: s.carrier || "PrintGoo Fleet #1",
+      carrier: s.carrier || "",
       trackingNo: s.trackingNo || "",
       manifestId: s.manifestId || undefined,
       manifestNumber: (s as any).manifest?.manifestNumber || undefined,
@@ -3392,6 +3398,7 @@ export async function getDispatchManifests(companyCode: string = "ALL") {
     companyName: m.company?.name || undefined,
     shipments: m.shipments || [],
     totalShipmentsCount: m.shipments ? m.shipments.length : m.totalShipmentsCount,
+    totalWeightKg: Number(m.totalWeightKg) || 0,
   }));
 }
 
@@ -3416,6 +3423,26 @@ export async function saveDispatchManifestTx(
   ctx: ShipmentTxContext
 ) {
   const { companyId, manifestNumber } = manifestValues;
+
+  const existing = await tx.query.warehouseDispatchManifests.findFirst({
+    where: and(
+      eq(warehouseDispatchManifests.companyId, companyId),
+      eq(warehouseDispatchManifests.manifestNumber, manifestNumber)
+    ),
+  });
+  const linkedBefore = existing
+    ? await tx.query.warehouseShipments.findMany({ where: eq(warehouseShipments.manifestId, existing.id) })
+    : [];
+  const changeBlocked = manifestChangeBlockReason(
+    existing?.status ?? null,
+    manifestValues.status,
+    linkedBefore.some((s) => isPostedShipmentStatus(s.status))
+  );
+  if (changeBlocked) throw new ShipmentError(changeBlocked, 409);
+
+  // Bekor qilingan reysda yuk qolmaydi
+  if (manifestValues.status === "Cancelled") shipmentIds = [];
+
   const cascadeStatus: ShipmentStatus | undefined = isPostingManifestStatus(manifestValues.status)
     ? (manifestValues.status as ShipmentStatus)
     : undefined;
@@ -3454,7 +3481,10 @@ export async function saveDispatchManifestTx(
           : eq(warehouseShipments.shipmentNumber, shpId)
       ),
     });
-    if (!targetShp) continue;
+    if (!targetShp) {
+      problems.push(`${shpId}: chiqim topilmadi yoki boshqa tashkilotniki`);
+      continue;
+    }
 
     if (targetShp.manifestId !== record.id) {
       const blocked = attachBlockReason(targetShp);
@@ -3464,7 +3494,11 @@ export async function saveDispatchManifestTx(
       }
     }
 
-    if (cascadeStatus && targetShp.status !== cascadeStatus) {
+    // Holat faqat oldinga suriladi: yo'ldagi yoki yetkazilgan chiqim "Dispatched" ga qaytarilmaydi
+    const alreadyThere =
+      targetShp.status === cascadeStatus ||
+      (cascadeStatus === "Dispatched" && isPostedShipmentStatus(targetShp.status));
+    if (cascadeStatus && !alreadyThere) {
       try {
         await upsertWarehouseShipmentTx(
           tx,
@@ -3502,25 +3536,26 @@ export async function saveDispatchManifestTx(
         .where(eq(warehouseShipments.id, targetShp.id));
     }
   }
+  // Reysdan olib tashlangan chiqimlar: yechilgani qoladi, qolganidan reys ma'lumoti tozalanadi
+  const removed = linkedBefore.filter(
+    (linked) => !shipmentIds.some((id) => id === linked.id || id === linked.shipmentNumber)
+  );
+  for (const linked of removed) {
+    if (isPostedShipmentStatus(linked.status)) {
+      problems.push(`${linked.shipmentNumber}: jo'natilgan chiqim reysdan olib tashlanmaydi`);
+      continue;
+    }
+    await tx
+      .update(warehouseShipments)
+      .set({ manifestId: null, trackingNo: null, carrier: null, driverName: null, updatedAt: new Date() })
+      .where(eq(warehouseShipments.id, linked.id));
+  }
+
   if (problems.length > 0) {
     throw new ShipmentError(
       `Reysni ${cascadeStatus ? "jo'natib" : "saqlab"} bo'lmaydi. ${problems.join(" | ")}`,
       409
     );
-  }
-
-  // Reysdan olib tashlangan chiqimlarni bo'shatish
-  const allLinked = await tx.query.warehouseShipments.findMany({
-    where: eq(warehouseShipments.manifestId, record.id),
-  });
-  for (const linked of allLinked) {
-    const stillSelected = shipmentIds.some((id) => id === linked.id || id === linked.shipmentNumber);
-    if (!stillSelected) {
-      await tx
-        .update(warehouseShipments)
-        .set({ manifestId: null, trackingNo: null, updatedAt: new Date() })
-        .where(eq(warehouseShipments.id, linked.id));
-    }
   }
   return record;
 }

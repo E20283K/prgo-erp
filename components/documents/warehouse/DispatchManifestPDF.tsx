@@ -3,6 +3,7 @@ import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import type { CompanyRecord, WarehouseShipmentRecord } from "@/store/workspaceStore";
 import "@/components/documents/pdf/registerPdfFonts";
 import { fmtNum } from "@/components/documents/pdf/format";
+import { MANIFEST_STATUS_LABELS, type ManifestStatus } from "@/lib/dispatchManifestRules";
 
 const BORDER = "#a1a1aa";
 const ROW_BORDER = "#d4d4d8";
@@ -38,14 +39,6 @@ const s = StyleSheet.create({
 
 // Ustun kengliklari (jami 100%)
 const COLS = { no: "5%", doc: "13%", to: "28%", items: "40%", sign: "14%" } as const;
-
-const STATUS_LABELS: Record<string, string> = {
-  Draft: "Qoralama",
-  Loading: "Yuklanmoqda",
-  Dispatched: "Yo'lda",
-  Delivered: "Yetkazildi",
-  Cancelled: "Bekor qilingan",
-};
 
 const UNIT_LABELS: Record<string, string> = { pcs: "dona", sheets: "list" };
 
@@ -105,7 +98,7 @@ export function DispatchManifestPDF({ sheet, generatedAt }: { sheet: DispatchMan
           <View style={{ alignItems: "flex-end" }}>
             <Text style={{ fontWeight: "bold", fontSize: 9.5 }}>№ {docNo}</Text>
             <Text style={s.muted}>Sana: {fmtDate(sheet.date)}</Text>
-            <Text style={s.muted}>Holati: {STATUS_LABELS[sheet.status] || sheet.status}</Text>
+            <Text style={s.muted}>Holati: {MANIFEST_STATUS_LABELS[sheet.status as ManifestStatus] || sheet.status}</Text>
           </View>
         </View>
 
