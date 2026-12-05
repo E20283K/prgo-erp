@@ -973,38 +973,64 @@ async function updateWorkOrderBoxes(
 }
 
 /**
- * Boxes the shop handed over become "in_stock" up to the quantity the warehouse confirmed;
- * on a shortage the boxes left over go back to "ready" so the shop can recount and hand them over again.
+ * Boxes the shop handed over become "in_stock" up to the quantity the warehouse confirmed, so the
+ * boxes in stock always add up to what was received:
+ *   - whole boxes are received while the confirmed quantity covers them;
+ *   - the first box it covers only in part is received with what is left, the rest of it noted as missing;
+ *   - the boxes after it were not received at all and go back to "ready", so the shop can hand them over again.
+ * Returns how much went back to the shop and how much is missing from a received box.
  */
-async function receiveWorkOrderBoxes(tx: DbExec, companyId: string, workOrderNo: string, confirmedQty: number) {
-  const wo = await tx.query.workOrders.findFirst({
-    where: and(eq(workOrders.companyId, companyId), eq(workOrders.docNo, workOrderNo)),
-  });
+async function receiveWorkOrderBoxes(
+  tx: DbExec,
+  companyId: string,
+  workOrderNo: string,
+  confirmedQty: number
+): Promise<{ returnedQty: number; missingQty: number; hasBoxes: boolean }> {
+  const [wo] = await tx
+    .select({ id: workOrders.id, packagingData: workOrders.packagingData })
+    .from(workOrders)
+    .where(and(eq(workOrders.companyId, companyId), eq(workOrders.docNo, workOrderNo)))
+    .for("update")
+    .limit(1);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pkg = wo?.packagingData as any;
-  if (!wo || !pkg || !Array.isArray(pkg.boxes)) return;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (!wo || !pkg || !Array.isArray(pkg.boxes) || !pkg.boxes.some((b: any) => b.status === "handed")) {
+    return { returnedQty: 0, missingQty: 0, hasBoxes: false };
+  }
   let left = confirmedQty;
+  let returnedQty = 0;
+  let missingQty = 0;
   const now = new Date().toISOString();
-  let changed = false;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const boxes = pkg.boxes.map((box: any) => {
     if (box.status !== "handed") return box;
-    changed = true;
     const qty = Number(box.quantity) || 0;
     if (left + 1e-9 >= qty) {
       left -= qty;
       return { ...box, status: "in_stock", receivedAt: now };
     }
+    if (left > 1e-9) {
+      const received = Number(left.toFixed(4));
+      left = 0;
+      missingQty += qty - received;
+      return { ...box, quantity: received, handedQuantity: qty, status: "in_stock", receivedAt: now };
+    }
+    returnedQty += qty;
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { handedOverAt: _h, ...rest } = box;
     return { ...rest, status: "ready" };
   });
-  if (changed) {
-    await tx
-      .update(workOrders)
-      .set({ packagingData: { ...pkg, boxes }, updatedAt: new Date() })
-      .where(eq(workOrders.id, wo.id));
-  }
+  const totalPackedQty = boxes.reduce(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (sum: number, b: any) => sum + (Number(b.quantity) || 0),
+    0
+  );
+  await tx
+    .update(workOrders)
+    .set({ packagingData: { ...pkg, boxes, totalPackedQty }, updatedAt: new Date() })
+    .where(eq(workOrders.id, wo.id));
+  return { returnedQty, missingQty: Number(missingQty.toFixed(4)), hasBoxes: true };
 }
 
 /**
@@ -3105,6 +3131,19 @@ export async function confirmFinishedGoodsReceipt(
 ) {
   const companyId = await getCompanyIdByCode(companyCode);
   return exec.transaction(async (tx) => {
+    // Locks are taken order first, then FG record, as the hand-over takes them: the two cannot deadlock.
+    const [target] = await tx
+      .select({ workOrderId: warehouseFinishedGoods.workOrderId })
+      .from(warehouseFinishedGoods)
+      .where(and(eq(warehouseFinishedGoods.companyId, companyId), eq(warehouseFinishedGoods.id, fgId)))
+      .limit(1);
+    if (target?.workOrderId) {
+      await tx
+        .select({ id: workOrders.id })
+        .from(workOrders)
+        .where(and(eq(workOrders.companyId, companyId), eq(workOrders.docNo, target.workOrderId)))
+        .for("update");
+    }
     const [existing] = await tx
       .select()
       .from(warehouseFinishedGoods)
@@ -3135,6 +3174,18 @@ export async function confirmFinishedGoodsReceipt(
     const onHand = (Number(existing.quantity) || 0) + finalQty;
     const unit = existing.unit || "pcs";
 
+    // The order's boxes follow the count: what was not received goes back to the shop or is missing.
+    const boxes = existing.workOrderId
+      ? await receiveWorkOrderBoxes(tx, companyId, existing.workOrderId, finalQty)
+      : { returnedQty: 0, missingQty: 0, hasBoxes: false };
+    const missing = boxes.hasBoxes ? boxes.missingQty : shortage;
+    const shortageNote = [
+      missing > 1e-9 ? `kamomad ${fmtQty(missing)} ${unit}` : "",
+      boxes.returnedQty > 1e-9 ? `sexga qaytdi ${fmtQty(boxes.returnedQty)} ${unit}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ") || `kamomad ${fmtQty(shortage)} ${unit}`;
+
     const [updated] = await tx
       .update(warehouseFinishedGoods)
       .set({
@@ -3146,7 +3197,7 @@ export async function confirmFinishedGoodsReceipt(
         totalStockValue: (onHand * unitCost).toFixed(2),
         notes:
           shortage > 1e-9
-            ? `Qabulda kamomad: ${fmtQty(shortage)} ${unit} (topshirilgan ${fmtQty(pending)}, qabul ${fmtQty(finalQty)})`
+            ? `Qabul ${fmtQty(finalQty)} / ${fmtQty(pending)} ${unit}: ${shortageNote}`
             : existing.notes,
         updatedAt: new Date(),
       })
@@ -3165,10 +3216,6 @@ export async function confirmFinishedGoodsReceipt(
       unit,
       unitPriceUsd: unitCost || undefined,
     });
-
-    if (existing.workOrderId) {
-      await receiveWorkOrderBoxes(tx, companyId, existing.workOrderId, finalQty);
-    }
 
     return updated;
   });

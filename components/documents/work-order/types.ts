@@ -431,6 +431,8 @@ export interface PackagingBoxItem {
   status?: "ready" | "handed" | "in_stock" | "dispatched";
   handedOverAt?: string;
   receivedAt?: string;
+  /** Set when the warehouse received this box short: what was handed over; quantity is what was received. */
+  handedQuantity?: number;
   unitWeightGrams?: number;
   isWeighed?: boolean;
   countDeviation?: number;
