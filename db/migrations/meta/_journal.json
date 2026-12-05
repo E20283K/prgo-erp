@@ -267,6 +267,13 @@
       "when": 1796394451816,
       "tag": "0037_paper_fact_entry",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796408815897,
+      "tag": "0038_trading_sale_packing",
+      "breakpoints": true
     }
   ]
 }

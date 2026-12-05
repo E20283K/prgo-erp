@@ -97,6 +97,7 @@ export const REGISTRY_ROUTES: RegistryRoute[] = [
   { module: "warehouse", match: ["finished-goods"], view: v("WarehouseGrid", "finished-goods") },
   { module: "warehouse", match: ["trading-catalog", "accessories"], view: v("TradingGrid", "catalog") },
   { module: "warehouse", match: ["trading-imports", "imports"], view: v("TradingGrid", "imports") },
+  { module: "warehouse", match: ["accessory-sales"], view: v("TradingGrid", "sales") },
   { module: "warehouse", match: ["manifests"], view: v("WarehouseGrid", "manifests") },
   { module: "warehouse", match: ["stock-balance"], view: v("WarehouseGrid", "stock-balance") },
   { module: "warehouse", match: ["shop-floor"], view: v("ShopFloorView") },

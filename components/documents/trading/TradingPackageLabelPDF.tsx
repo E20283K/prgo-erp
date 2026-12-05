@@ -32,6 +32,13 @@ export interface TradingPackageLabelPDFProps {
   customerTin?: string;
   items: TradingLabelItem[];
   grossWeightKg?: number;
+  /** Qadoqlangan qutilar soni: har bir quti o'z shtrix-kodi bilan alohida stiker oladi */
+  boxCount?: number;
+}
+
+/** N-quti shtrix-kodi: TRD-26-0001-B01 */
+export function packageBoxBarcode(base: string, boxNo: number): string {
+  return `${base}-B${String(boxNo).padStart(2, "0")}`;
 }
 
 function fmtDate(d?: string): string {
@@ -51,7 +58,7 @@ function Barcode({ value, width, height }: { value: string; width: number; heigh
 }
 
 export function TradingPackageLabelPDF(props: TradingPackageLabelPDFProps) {
-  const { size, copies, barcodeValue, docNo, date, sellerName, customer, customerTin, items, grossWeightKg } = props;
+  const { size, copies, barcodeValue, docNo, date, sellerName, customer, customerTin, items, grossWeightKg, boxCount } = props;
   const small = size === "58x40";
   const { w, h } = LABEL_SIZES[size];
   const pad = small ? 4 : 8;
@@ -90,11 +97,22 @@ export function TradingPackageLabelPDF(props: TradingPackageLabelPDFProps) {
   const totalsLine = [...totals, grossWeightKg && grossWeightKg > 0 ? `${fmtNum(grossWeightKg)} kg` : ""]
     .filter(Boolean)
     .join(" · ");
-  const pages = Math.max(1, Math.min(200, Math.floor(copies) || 1));
+  const copiesPerLabel = Math.max(1, Math.min(200, Math.floor(copies) || 1));
+  const boxes = boxCount && boxCount > 0 ? Math.min(99, Math.floor(boxCount)) : 0;
+  const labels: Array<{ code: string; mark: string }> = [];
+  if (boxes > 0) {
+    for (let b = 1; b <= boxes; b++) {
+      for (let c = 0; c < copiesPerLabel; c++) labels.push({ code: packageBoxBarcode(barcodeValue, b), mark: `Quti ${b}/${boxes}` });
+    }
+  } else {
+    for (let c = 0; c < copiesPerLabel; c++) {
+      labels.push({ code: barcodeValue, mark: copiesPerLabel > 1 ? `${c + 1} / ${copiesPerLabel}` : "" });
+    }
+  }
 
   return (
     <Document title={`Stiker ${docNo}`} creator="PrintGoo ERP">
-      {Array.from({ length: pages }, (_, idx) => (
+      {labels.map(({ code, mark }, idx) => (
         <Page key={idx} size={[w, h]} style={s.page}>
           {/* Stiker o'lchami qat'iy: mazmun sig'masa ortiqchasi kesiladi, yangi sahifa ochilmaydi */}
           <View style={{ height: h - pad * 2, overflow: "hidden", flexDirection: "column" }} wrap={false}>
@@ -103,7 +121,7 @@ export function TradingPackageLabelPDF(props: TradingPackageLabelPDFProps) {
             <View>
               <Text style={s.meta}>{docNo}</Text>
               {date ? <Text style={s.meta}>{fmtDate(date)}</Text> : null}
-              {pages > 1 ? <Text style={s.meta}>{`${idx + 1} / ${pages}`}</Text> : null}
+              {mark ? <Text style={[s.meta, { fontWeight: "bold" }]}>{mark}</Text> : null}
             </View>
           </View>
 
@@ -130,14 +148,14 @@ export function TradingPackageLabelPDF(props: TradingPackageLabelPDFProps) {
               <Text style={[s.weight, { textAlign: "left", fontWeight: "bold", marginBottom: 1.5 }]}>
                 Jami: {totalsLine || "—"}
               </Text>
-              <Barcode value={barcodeValue} width={barcodeW} height={barcodeH} />
-              <Text style={s.code}>{encodeCode128(barcodeValue).text}</Text>
+              <Barcode value={code} width={barcodeW} height={barcodeH} />
+              <Text style={s.code}>{encodeCode128(code).text}</Text>
             </View>
           ) : (
             <View style={s.bottom}>
               <View style={{ width: barcodeW }}>
-                <Barcode value={barcodeValue} width={barcodeW} height={barcodeH} />
-                <Text style={s.code}>{encodeCode128(barcodeValue).text}</Text>
+                <Barcode value={code} width={barcodeW} height={barcodeH} />
+                <Text style={s.code}>{encodeCode128(code).text}</Text>
               </View>
               <View>
                 <Text style={s.totalLabel}>Jami</Text>

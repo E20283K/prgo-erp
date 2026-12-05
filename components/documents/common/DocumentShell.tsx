@@ -31,6 +31,7 @@ export function getStatusTone(status?: string): keyof typeof STATUS_STYLES {
   switch (status) {
     case "Active":
     case "In Production":
+    case "Qadoqlangan":
     case "Faol":
       return "success";
     case "Ta'tilda":
@@ -41,6 +42,7 @@ export function getStatusTone(status?: string): keyof typeof STATUS_STYLES {
       return "danger";
     case "Approved":
     case "Completed":
+    case "Chiqim qilingan":
       return "info";
     case "Calculating":
     case "Sample Sent":

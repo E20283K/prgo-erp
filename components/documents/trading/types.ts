@@ -42,9 +42,13 @@ export interface TradingSaleRecord {
   totalUSD: number;
   totalUZS: number;
   paymentMethod: "Bank Wire (Hisob-raqam)" | "Corporate Card" | "Cash / Cash Register";
-  status: "Draft" | "Posted" | "Cancelled";
+  status: "Draft" | "Packed" | "Posted" | "Cancelled";
   items: TradingSaleItem[];
   linkedShipmentId?: string;
+  /** Qadoqlanganda kiritiladi */
+  packagesCount?: number;
+  grossWeightKg?: number;
+  packedAt?: string;
   notes?: string;
   createdAt: string;
   updatedAt: string;

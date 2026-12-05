@@ -131,9 +131,19 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
   const [exchangeRate, setExchangeRate] = useState<number>(
     rawData.exchangeRate || 12850
   );
-  const [status, setStatus] = useState<"Draft" | "Posted" | "Cancelled">(
+  const [status, setStatus] = useState<"Draft" | "Packed" | "Posted" | "Cancelled">(
     rawData.status || "Draft"
   );
+  const [packagesCount, setPackagesCount] = useState<number | undefined>(rawData.packagesCount);
+  const [grossWeightKg, setGrossWeightKg] = useState<number | undefined>(rawData.grossWeightKg);
+  const [packedAt, setPackedAt] = useState<string | undefined>(rawData.packedAt);
+  const [isPackDialogOpen, setIsPackDialogOpen] = useState(false);
+  const [packBoxesInput, setPackBoxesInput] = useState("1");
+  const [packWeightInput, setPackWeightInput] = useState("");
+  // "Posted" faqat ombor chiqimi o'tkazilganda serverda qo'yiladi
+  const saveStatus: "Draft" | "Packed" = status === "Packed" ? "Packed" : "Draft";
+  const packingFields: Partial<TradingSaleRecord> =
+    saveStatus === "Packed" ? { packagesCount, grossWeightKg, packedAt } : {};
   const [notes, setNotes] = useState<string>(rawData.notes || "");
   const [linkedShipmentId, setLinkedShipmentId] = useState<string | undefined>(rawData.linkedShipmentId);
 
@@ -182,6 +192,24 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
 
   const [items, setItems] = useState<TradingSaleItem[]>(
     rawData.items && rawData.items.length > 0 ? rawData.items : []
+  );
+
+  // Ombor qoldig'i: hujjatdagi miqdor katalogdagi qoldiqdan oshmasligi kerak
+  const stockBySku = useMemo(
+    () => new Map(availableCatalog.map((c) => [c.sku, Number(c.stockQty) || 0])),
+    [availableCatalog]
+  );
+  const docQtyBySku = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of items) m.set(it.sku, (m.get(it.sku) || 0) + (Number(it.quantity) || 0));
+    return m;
+  }, [items]);
+  const stockShortages = useMemo(
+    () =>
+      Array.from(docQtyBySku.entries())
+        .filter(([sku, qty]) => stockBySku.has(sku) && qty > (stockBySku.get(sku) || 0))
+        .map(([sku, qty]) => ({ sku, need: qty, have: stockBySku.get(sku) || 0 })),
+    [docQtyBySku, stockBySku]
   );
 
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
@@ -456,8 +484,13 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
     setTabUnsaved(tab.id, true);
   };
 
+  const pickerAvailable = selectedCatalogItem
+    ? Math.max(0, (Number(selectedCatalogItem.stockQty) || 0) - (docQtyBySku.get(selectedCatalogItem.sku) || 0))
+    : 0;
+  const pickerOverStock = !!selectedCatalogItem && pickerQuantity > pickerAvailable;
+
   const handleAddFromWarehouse = () => {
-    if (!selectedCatalogItem) return;
+    if (!selectedCatalogItem || pickerQuantity <= 0 || pickerOverStock) return;
     const basePrice = currency === "UZS" ? selectedCatalogItem.priceUZS : selectedCatalogItem.priceUSD;
     const newItem: TradingSaleItem = {
       id: `item-${Date.now()}`,
@@ -563,7 +596,8 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
         totalUSD,
         totalUZS,
         paymentMethod,
-        status: "Draft",
+        status: saveStatus,
+        ...packingFields,
         notes,
         linkedShipmentId: existingCustomerShipment.id,
         items,
@@ -602,7 +636,8 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
       totalUSD,
       totalUZS,
       paymentMethod,
-      status: "Draft",
+      status: saveStatus,
+      ...packingFields,
       notes,
       linkedShipmentId: draftId,
       items,
@@ -635,72 +670,93 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
     });
   };
 
+  const buildSalePayload = (overrides: Partial<TradingSaleRecord> = {}): Partial<TradingSaleRecord> => ({
+    id: rawData.id && !rawData.id.startsWith("draft-") ? rawData.id : undefined,
+    docNo,
+    date,
+    sellerEntityId,
+    sellerEntityName: selectedEntity.name,
+    customer,
+    customerTin,
+    contractNo,
+    currency,
+    exchangeRate,
+    totalAmount,
+    totalUSD,
+    totalUZS,
+    paymentMethod,
+    status: saveStatus,
+    ...packingFields,
+    notes,
+    linkedShipmentId: linkedShipmentId || undefined,
+    items,
+    ...overrides,
+  });
+
   const handleSave = async () => {
-    const payload: Partial<TradingSaleRecord> = {
-      id: rawData.id && !rawData.id.startsWith("draft-") ? rawData.id : undefined,
-      docNo,
-      date,
-      sellerEntityId,
-      sellerEntityName: selectedEntity.name,
-      customer,
-      customerTin,
-      contractNo,
-      currency,
-      exchangeRate,
-      totalAmount,
-      totalUSD,
-      totalUZS,
-      paymentMethod,
-      status: "Draft",
-      notes,
-      linkedShipmentId: linkedShipmentId || undefined,
-      items,
-    };
-    await upsertTradingSaleAsync(payload);
+    await upsertTradingSaleAsync(buildSalePayload());
     setTabUnsaved(tab.id, false);
     addNotification({
       title: "Hujjat saqlandi",
-      description: `${docNo} qoralama bazaga muvaffaqiyatli saqlandi.`,
+      description: `${docNo} bazaga saqlandi.`,
       severity: "success",
       link: { module: "trading", subModule: "trading-sales" },
     });
   };
 
-  const handlePostAndClose = async () => {
+  const openPackDialog = () => {
+    if (items.length === 0) {
+      addNotification({ title: "Pozitsiya yo'q", description: "Avval hujjatga aksessuar qo'shing.", severity: "warning" });
+      return;
+    }
     if (simulatedPercent > 100 && selectedEntity.legalType === "YTT") {
       alert(
         `Diqqat! Ushbu hujjat ${selectedEntity.name} yillik aylanma limitidan (1 mlrd UZS) oshib ketadi. Boshqa YTT ni tanlash tavsiya etiladi.`
       );
     }
-    const payload: Partial<TradingSaleRecord> = {
-      id: rawData.id && !rawData.id.startsWith("draft-") ? rawData.id : undefined,
-      docNo,
-      date,
-      sellerEntityId,
-      sellerEntityName: selectedEntity.name,
-      customer,
-      customerTin,
-      contractNo,
-      currency,
-      exchangeRate,
-      totalAmount,
-      totalUSD,
-      totalUZS,
-      paymentMethod,
-      status: "Draft",
-      notes,
-      linkedShipmentId: linkedShipmentId || undefined,
-      items,
-    };
-    await upsertTradingSaleAsync(payload);
+    setPackBoxesInput(String(packagesCount || 1));
+    setPackWeightInput(grossWeightKg ? String(grossWeightKg) : "");
+    setIsPackDialogOpen(true);
+  };
+
+  const packBoxes = Math.floor(Number(packBoxesInput));
+  const packWeight = Number(packWeightInput.replace(",", "."));
+  const packValid =
+    stockShortages.length === 0 &&
+    packBoxes >= 1 &&
+    packBoxes <= 99 &&
+    (packWeightInput.trim() === "" || packWeight > 0);
+
+  const handleConfirmPack = async () => {
+    if (!packValid) return;
+    const nextPackedAt = new Date().toISOString();
+    const nextWeight = packWeightInput.trim() === "" ? undefined : packWeight;
+    await upsertTradingSaleAsync(
+      buildSalePayload({ status: "Packed", packagesCount: packBoxes, grossWeightKg: nextWeight, packedAt: nextPackedAt })
+    );
+    setStatus("Packed");
+    setPackagesCount(packBoxes);
+    setGrossWeightKg(nextWeight);
+    setPackedAt(nextPackedAt);
+    setIsPackDialogOpen(false);
     setTabUnsaved(tab.id, false);
     setIsLabelModalOpen(true);
     addNotification({
-      title: "Qadoqlandi (Omborga tayyor)",
-      description: `${docNo} ombor navbatiga tayyorlandi. Quti stikerini chop eting yoki ombor chiqimiga (Shipment) biriktiring.`,
+      title: "Qadoqlandi",
+      description: `${docNo}: ${packBoxes} ta quti omborda jo'natishga tayyor.`,
       severity: "success",
       link: { module: "trading", subModule: "trading-sales" },
     });
+  };
+
+  const handleUnpack = async () => {
+    await upsertTradingSaleAsync(buildSalePayload({ status: "Draft", packagesCount: undefined, grossWeightKg: undefined, packedAt: undefined }));
+    setStatus("Draft");
+    setPackagesCount(undefined);
+    setGrossWeightKg(undefined);
+    setPackedAt(undefined);
+    setIsPackDialogOpen(false);
+    setTabUnsaved(tab.id, false);
   };
 
   const filteredCatalogItems = useMemo(() => {
@@ -722,7 +778,7 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
         title={`Savdo Buyurtmasi va Qadoqlash (2910): ${customer}`}
         docNo={docNo}
         date={date}
-        status={status === "Posted" ? "Completed" : "Active"}
+        status={status === "Posted" ? "Chiqim qilingan" : status === "Packed" ? "Qadoqlangan" : status === "Cancelled" ? "Cancelled" : "Qoralama"}
         actions={
           <>
             <Button
@@ -759,12 +815,18 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
 
             <Button
               size="sm"
-              onClick={handlePostAndClose}
+              onClick={openPackDialog}
               disabled={status === "Posted"}
               className="h-7 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 font-medium shadow-none cursor-pointer"
             >
               <PackageCheck className="w-3.5 h-3.5" />
-              <span>{status === "Posted" ? "Chiqim qilingan" : "Qadoqlandi (Omborga tayyor)"}</span>
+              <span>
+                {status === "Posted"
+                  ? "Chiqim qilingan"
+                  : status === "Packed"
+                  ? `Qadoqlangan: ${packagesCount || 1} quti`
+                  : "Qadoqlash"}
+              </span>
             </Button>
           </>
         }
@@ -1073,7 +1135,11 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
                 return (
                   <div
                     key={c.sku}
-                    onClick={() => setSelectedCatalogItem(c)}
+                    onClick={() => {
+                      setSelectedCatalogItem(c);
+                      const free = Math.max(0, (Number(c.stockQty) || 0) - (docQtyBySku.get(c.sku) || 0));
+                      setPickerQuantity((q) => Math.min(q > 0 ? q : free, free));
+                    }}
                     className={`p-2 flex items-center justify-between cursor-pointer transition-colors ${
                       isSelected ? "bg-primary/10 border-l-2 border-primary" : "hover:bg-muted/40"
                     }`}
@@ -1093,7 +1159,11 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
                       <div className="font-mono font-bold text-foreground">
                         {currency === "UZS" ? `${c.priceUZS.toLocaleString()} UZS` : `$${c.priceUSD.toFixed(3)}`}
                       </div>
-                      <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">
+                      <div
+                        className={`text-[10px] font-mono ${
+                          (Number(c.stockQty) || 0) > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"
+                        }`}
+                      >
                         Qoldiq: {c.stockQty.toLocaleString()} {c.unit}
                       </div>
                     </div>
@@ -1109,17 +1179,26 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
                     Tanlandi: {selectedCatalogItem.sku} — {selectedCatalogItem.name}
                   </div>
                   <div className="text-muted-foreground text-[11px]">
-                    Ombordagi mavjud qoldiq: {selectedCatalogItem.stockQty.toLocaleString()} {selectedCatalogItem.unit}
+                    Mavjud: {pickerAvailable.toLocaleString()} {selectedCatalogItem.unit}
+                    {docQtyBySku.get(selectedCatalogItem.sku)
+                      ? ` (hujjatda ${(docQtyBySku.get(selectedCatalogItem.sku) || 0).toLocaleString()})`
+                      : ""}
                   </div>
+                  {pickerOverStock ? (
+                    <div className="text-destructive text-[11px] font-medium">Qoldiq yetarli emas</div>
+                  ) : null}
                 </div>
 
                 <div className="flex items-center gap-2">
                   <Label className="text-muted-foreground text-xs whitespace-nowrap">Miqdori:</Label>
                   <Input
                     type="number"
+                    min={0}
+                    max={pickerAvailable}
                     value={pickerQuantity}
-                    onChange={(e) => setPickerQuantity(Number(e.target.value) || 0)}
-                    className="w-24 h-7 text-xs font-mono text-right"
+                    onChange={(e) => setPickerQuantity(Math.max(0, Number(e.target.value) || 0))}
+                    aria-invalid={pickerOverStock}
+                    className="w-24 h-7 text-xs font-mono text-right aria-invalid:border-destructive"
                   />
                   <span className="text-muted-foreground">{selectedCatalogItem.unit}</span>
                 </div>
@@ -1138,7 +1217,7 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
             </Button>
             <Button
               size="sm"
-              disabled={!selectedCatalogItem || pickerQuantity <= 0}
+              disabled={!selectedCatalogItem || pickerQuantity <= 0 || pickerOverStock}
               onClick={handleAddFromWarehouse}
               className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
             >
@@ -1161,7 +1240,85 @@ export function TradingSaleDetail({ tab }: { tab: DocumentTab }) {
           customerTin,
           items,
         }}
+        boxCount={status === "Packed" || status === "Posted" ? packagesCount || 1 : undefined}
+        grossWeightKg={status === "Packed" || status === "Posted" ? grossWeightKg : undefined}
       />
+
+      <Dialog open={isPackDialogOpen} onOpenChange={setIsPackDialogOpen}>
+        <DialogContent showCloseButton={false} className="max-w-[360px]! sm:max-w-[360px]! p-0 gap-0 border border-border">
+          <DialogHeader className="h-11 px-3 flex-row items-center gap-2 border-b border-border bg-card space-y-0">
+            <PackageCheck className="size-4 text-muted-foreground" />
+            <DialogTitle className="text-xs font-semibold">Qadoqlash</DialogTitle>
+            <span className="text-xs font-mono text-muted-foreground">{docNo}</span>
+          </DialogHeader>
+          <div className="p-3 space-y-2.5">
+            <div className="grid grid-cols-[110px_1fr] items-center gap-2">
+              <label htmlFor="pack-boxes" className="text-xs text-muted-foreground">Quti soni</label>
+              <Input
+                id="pack-boxes"
+                type="number"
+                min={1}
+                max={99}
+                value={packBoxesInput}
+                onChange={(e) => setPackBoxesInput(e.target.value)}
+                className="h-7 text-xs font-mono"
+                autoFocus
+              />
+              <label htmlFor="pack-weight" className="text-xs text-muted-foreground">Brutto, kg</label>
+              <Input
+                id="pack-weight"
+                inputMode="decimal"
+                value={packWeightInput}
+                onChange={(e) => setPackWeightInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleConfirmPack();
+                }}
+                placeholder="0,000"
+                className="h-7 text-xs font-mono"
+              />
+            </div>
+            {stockShortages.length > 0 ? (
+              <div className="rounded border border-destructive/40 bg-destructive/5 p-2 space-y-0.5">
+                <div className="text-xs font-medium text-destructive">Qoldiq yetarli emas</div>
+                {stockShortages.map((sh) => (
+                  <div key={sh.sku} className="flex justify-between text-[11px] font-mono text-destructive">
+                    <span>{sh.sku}</span>
+                    <span>
+                      {sh.need.toLocaleString()} / {sh.have.toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <div className="text-xs text-muted-foreground">
+              {items.length} pozitsiya · {items.reduce((acc, it) => acc + (Number(it.quantity) || 0), 0).toLocaleString()} birlik
+            </div>
+          </div>
+          <DialogFooter className="mx-0 mb-0 rounded-none px-3 py-2 border-t border-border bg-muted/20 flex-row justify-between sm:justify-between gap-2">
+            {status === "Packed" ? (
+              <Button size="sm" variant="ghost" onClick={handleUnpack} className="h-7 px-2.5 text-xs text-destructive">
+                Bekor qilish
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-1.5">
+              <Button size="sm" variant="outline" onClick={() => setIsPackDialogOpen(false)} className="h-7 px-2.5 text-xs">
+                Yopish
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleConfirmPack}
+                disabled={!packValid}
+                className="h-7 px-3 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-none"
+              >
+                <PackageCheck className="size-3.5" />
+                <span>Tasdiqlash</span>
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Official Printable Akt Sverka / Invoice Modal */}
       <AktSverkaPrintModal

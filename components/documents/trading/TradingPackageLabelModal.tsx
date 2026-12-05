@@ -17,6 +17,8 @@ interface TradingPackageLabelModalProps {
   barcodeValue?: string;
   /** Qadoq vazni; berilmasa stikerda vazn chiqmaydi */
   grossWeightKg?: number;
+  /** Qadoqlangan qutilar soni: har bir qutiga alohida shtrix-kodli stiker */
+  boxCount?: number;
 }
 
 const SIZES: TradingLabelSize[] = ["100x70", "58x40"];
@@ -27,6 +29,7 @@ export function TradingPackageLabelModal({
   sale,
   barcodeValue,
   grossWeightKg,
+  boxCount,
 }: TradingPackageLabelModalProps) {
   const [labelSize, setLabelSize] = useState<TradingLabelSize>("100x70");
   const [copies, setCopies] = useState(1);
@@ -68,6 +71,7 @@ export function TradingPackageLabelModal({
               unit,
             }))}
             grossWeightKg={grossWeightKg}
+            boxCount={boxCount}
           />
         ).toBlob();
         if (cancelled) return;
@@ -86,7 +90,7 @@ export function TradingPackageLabelModal({
       if (createdUrl) URL.revokeObjectURL(createdUrl);
       setPdfUrl(null);
     };
-  }, [isOpen, labelSize, copies, code, docNo, sale.date, sale.sellerEntityName, sale.customer, sale.customerTin, itemsKey, grossWeightKg]);
+  }, [isOpen, labelSize, copies, code, docNo, sale.date, sale.sellerEntityName, sale.customer, sale.customerTin, itemsKey, grossWeightKg, boxCount]);
 
   const fileName = `Stiker-${docNo || "box"}-${labelSize}.pdf`;
 
@@ -123,6 +127,7 @@ export function TradingPackageLabelModal({
             <QrCode className="size-4 text-muted-foreground shrink-0" />
             <DialogTitle className="text-xs font-semibold truncate">Stiker</DialogTitle>
             <span className="text-xs font-mono text-muted-foreground truncate">{docNo}</span>
+            {boxCount ? <span className="text-xs text-muted-foreground shrink-0">{boxCount} quti</span> : null}
           </div>
           <Button
             size="sm"

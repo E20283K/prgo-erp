@@ -185,6 +185,7 @@ export const MODULE_NAV: ModuleDef[] = [
         items: [
           { id: "receipts", label: "Receipts", icon: ArrowDownToLine },
           { id: "shipments", label: "Shipments", icon: Send },
+          { id: "accessory-sales", label: "Aksessuar sotuvi", icon: Package },
           { id: "production-issue", label: "Production Issue", icon: PlayCircle },
           { id: "movements", label: "Movements", icon: ArrowLeftRight },
           { id: "write-offs", label: "Write-offs", icon: AlertOctagon },

@@ -222,7 +222,8 @@ export function TradingGrid({ type }: TradingGridProps) {
         { id: "currency", title: "Valyuta", width: 90, icon: GridColumnIcon.HeaderSingleValue },
         { id: "paymentMethod", title: "To'lov Shakli", width: 180, icon: GridColumnIcon.HeaderLookup },
         { id: "shipmentStatus", title: "Ombor Chiqimi", width: 170, icon: GridColumnIcon.HeaderLookup },
-        { id: "status", title: "Holat", width: 130, icon: GridColumnIcon.HeaderSingleValue },
+        { id: "packagesCount", title: "Quti", width: 70, icon: GridColumnIcon.HeaderNumber },
+        { id: "statusLabel", title: "Holat", width: 130, icon: GridColumnIcon.HeaderSingleValue },
       ];
       const salesSource = activeCompany
         ? (tradingSales || []).filter(
@@ -236,6 +237,15 @@ export function TradingGrid({ type }: TradingGridProps) {
       rawRows = salesSource.map((s) => ({
         ...s,
         shipmentStatus: s.linkedShipmentId ? `Yuklangan (${s.linkedShipmentId})` : "Omborda kutilmoqda",
+        statusLabel:
+          s.status === "Packed"
+            ? "Qadoqlangan"
+            : s.status === "Posted"
+            ? "Chiqim qilingan"
+            : s.status === "Cancelled"
+            ? "Bekor qilingan"
+            : "Qoralama",
+        packagesCount: s.status === "Packed" || s.status === "Posted" ? s.packagesCount ?? "" : "",
         totalAmountFormatted:
           s.currency === "UZS"
             ? `${(Number(s.totalUZS) || Number(s.totalAmount) || 0).toLocaleString()} UZS`

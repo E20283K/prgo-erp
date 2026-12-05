@@ -3794,7 +3794,12 @@ export async function lookupBoxOrWorkOrderBarcode(rawCode: string, companyCode: 
 
   // Chiqimdagi quti kodi "TRD-BOX-<savdo raqami>" ko'rinishida ham bo'lishi mumkin
   const saleCode = code.startsWith("TRD-BOX-") ? code.slice("TRD-BOX-".length) : code;
-  const matchedSale = allSales.find((s) => {
+  // Qadoqlangan savdoning har bir qutisi "<savdo raqami>-B01" kabi alohida stiker oladi
+  const boxSuffix = /^(.+)-B(\d{1,3})$/.exec(saleCode);
+  const saleBaseCode = boxSuffix ? boxSuffix[1] : saleCode;
+  const scannedBoxNo = boxSuffix ? Number(boxSuffix[2]) : 0;
+  const exactSale = allSales.find((s) => !!s.docNo && s.docNo.toUpperCase() === saleBaseCode);
+  const matchedSale = exactSale || allSales.find((s) => {
     const sDoc = (s.docNo || "").toUpperCase();
     const cleanSDoc = sDoc.replace(/[^A-Z0-9]/g, "");
     return (
@@ -3827,7 +3832,21 @@ export async function lookupBoxOrWorkOrderBarcode(rawCode: string, companyCode: 
     });
 
     const totalQty = saleItems.reduce((acc, it) => acc + it.quantity, 0);
-    const totalWeightKg = Number((totalQty * 0.005).toFixed(2)) || 5;
+    const packCount = Number(matchedSale.packagesCount) || 0;
+    const packedWeight = Number(matchedSale.grossWeightKg) || 0;
+    // Qadoqlashda kiritilgan quti soni va vazn bo'lsa, quti ulushi shundan olinadi
+    const boxDivisor = scannedBoxNo > 0 && packCount > 0 ? packCount : 1;
+    const totalWeightKg = packedWeight > 0 ? packedWeight : Number((totalQty * 0.005).toFixed(2)) || 5;
+    const boxWeightKg = Number((totalWeightKg / boxDivisor).toFixed(3));
+    const boxQty = boxDivisor > 1 ? Math.round(totalQty / boxDivisor) : totalQty;
+
+    if (scannedBoxNo > 0 && packCount > 0 && scannedBoxNo > packCount) {
+      return {
+        found: false,
+        message: `${matchedSale.docNo} savdosida ${packCount} ta quti bor, ${scannedBoxNo}-quti topilmadi`,
+      };
+    }
+    const boxLabel = scannedBoxNo > 0 ? `${matchedSale.docNo}-B${String(scannedBoxNo).padStart(2, "0")}` : matchedSale.docNo;
 
     // Savdo qoralama chiqimga biriktirilgan bo'lishi mumkin — faqat o'tkazilgan chiqim "jo'natilgan" hisoblanadi
     let saleAlreadyDispatched = false;
@@ -3859,12 +3878,12 @@ export async function lookupBoxOrWorkOrderBarcode(rawCode: string, companyCode: 
       items: saleItems,
       boxes: [
         {
-          id: `trd-box-${matchedSale.docNo}`,
-          boxNumber: 1,
-          boxCode: `BX-${matchedSale.docNo}`,
-          barcode: matchedSale.docNo,
-          quantity: totalQty,
-          grossWeightKg: totalWeightKg,
+          id: `trd-box-${boxLabel}`,
+          boxNumber: scannedBoxNo || 1,
+          boxCode: `BX-${boxLabel}`,
+          barcode: boxLabel,
+          quantity: boxQty,
+          grossWeightKg: boxWeightKg,
           productName: "Savdo aksessuarlari to'plami (2910)",
           customerName: matchedSale.customer,
           workOrderNo: matchedSale.docNo,

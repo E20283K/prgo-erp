@@ -1325,7 +1325,17 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             );
 
         let nextItems: ShipmentLineItem[];
-        if (scanData.mode === "trading_sale_package" && Array.isArray(scanData.items)) {
+        const salePallet = `2910 [${scanData.workOrderNo || "Savdo"}]`;
+        const saleLineIdx =
+          scanData.mode === "trading_sale_package"
+            ? currentItems.findIndex((it) => it.palletNo === salePallet)
+            : -1;
+        if (scanData.mode === "trading_sale_package" && saleLineIdx >= 0) {
+          // Savdoning keyingi qutisi: pozitsiyalar allaqachon chiqimda, faqat quti soni oshadi
+          const line = currentItems[saleLineIdx];
+          currentItems[saleLineIdx] = { ...line, packageCount: (Number(line.packageCount) || 0) + addedPackages };
+          nextItems = currentItems;
+        } else if (scanData.mode === "trading_sale_package" && Array.isArray(scanData.items)) {
           const tradingLines: ShipmentLineItem[] = scanData.items.map((it: any, idx: number) => ({
             id: `trd-scan-${Date.now()}-${idx}`,
             sku: it.sku || `SKU-${idx + 1}`,
@@ -1337,9 +1347,9 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
             unit: it.unit || "dona",
             unitPrice: Number(it.unitPrice) || 0,
             totalPrice: Number(it.totalPrice) || 0,
-            packageCount: 1,
+            packageCount: idx === 0 ? addedPackages : 0,
             packageType: "Gofroquti",
-            palletNo: `2910 [${scanData.workOrderNo || "Savdo"}]`,
+            palletNo: salePallet,
             notes: it.notes || "Savdo hujjati stikeri orqali",
           }));
 
@@ -1651,7 +1661,8 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
       accountCode: "2910";
       notes?: string;
     }>,
-    linkedSaleId?: string
+    linkedSaleId?: string,
+    packing?: { packagesCount?: number; grossWeightKg?: number }
   ) => {
     if (isLocked || items.length === 0) return;
 
@@ -1662,9 +1673,17 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
         !currentItems[0].name?.trim() &&
         (Number(currentItems[0].shippedQty) || 0) === 0;
 
-      const boxCode = linkedSaleId ? `TRD-BOX-${linkedSaleId}` : `TRD-BOX-${Date.now().toString().slice(-4)}`;
+      const existingBoxes = prev.scannedBoxes || [];
+      // Savdo allaqachon chiqimda bo'lsa (skaner yoki oldingi tanlov) qayta qo'shilmaydi
+      if (linkedSaleId && existingBoxes.some((b) => b.workOrderNo === linkedSaleId)) return prev;
+
+      const pallet = linkedSaleId ? `2910 [${linkedSaleId}]` : `TRD-BOX-${Date.now().toString().slice(-4)}`;
       const totalBoxQty = items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-      const boxWeightKg = Number((totalBoxQty * 0.005).toFixed(2)) || 5;
+      const boxCount = linkedSaleId && packing?.packagesCount && packing.packagesCount > 0 ? Math.floor(packing.packagesCount) : 1;
+      const totalWeightKg =
+        packing?.grossWeightKg && packing.grossWeightKg > 0
+          ? packing.grossWeightKg
+          : Number((totalBoxQty * 0.005).toFixed(2)) || 5;
 
       const newLines: ShipmentLineItem[] = items.map((it, idx) => ({
         id: `trd-item-${Date.now()}-${idx}`,
@@ -1677,28 +1696,35 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
         unit: it.unit || "dona",
         unitPrice: it.unitPrice,
         totalPrice: it.totalPrice,
-        packageCount: 1,
+        packageCount: idx === 0 ? boxCount : 0,
         packageType: "Gofroquti",
-        palletNo: boxCode,
+        palletNo: pallet,
         notes: it.notes || "Savdo aksessuarlari to'plami",
       }));
 
-      const newBoxEntry: ScannedBoxEntry = {
-        id: `box-${boxCode}`,
-        boxNumber: (prev.scannedBoxes || []).length + 1,
-        boxCode: boxCode,
-        barcode: linkedSaleId || boxCode,
-        quantity: totalBoxQty,
-        grossWeightKg: boxWeightKg,
-        workOrderNo: linkedSaleId || "TRD",
-        productName: items.map((it) => it.name).slice(0, 2).join(", "),
-        customerName: prev.customer,
-      };
+      const productName = items.map((it) => it.name).slice(0, 2).join(", ");
+      const newBoxes: ScannedBoxEntry[] = Array.from({ length: boxCount }, (_, i) => {
+        // Qadoqlangan savdoda har quti stikeridagi kod bilan bir xil: <savdo raqami>-B01
+        const code = linkedSaleId
+          ? packing?.packagesCount
+            ? `${linkedSaleId}-B${String(i + 1).padStart(2, "0")}`
+            : linkedSaleId
+          : pallet;
+        return {
+          id: `box-${code}`,
+          boxNumber: existingBoxes.length + i + 1,
+          boxCode: `BX-${code}`,
+          barcode: code,
+          quantity: boxCount > 1 ? Math.round(totalBoxQty / boxCount) : totalBoxQty,
+          grossWeightKg: Number((totalWeightKg / boxCount).toFixed(3)),
+          workOrderNo: linkedSaleId || "TRD",
+          productName,
+          customerName: prev.customer,
+        };
+      });
 
-      const existingBoxes = prev.scannedBoxes || [];
-      const hasBoxAlready = existingBoxes.some((b) => b.barcode === (linkedSaleId || boxCode));
-      const nextBoxes = hasBoxAlready ? existingBoxes : [...existingBoxes, newBoxEntry];
-      const nextWeight = Number(((Number(prev.grossWeightKg) || 0) + (hasBoxAlready ? 0 : boxWeightKg)).toFixed(2));
+      const nextBoxes = [...existingBoxes, ...newBoxes];
+      const nextWeight = Number(((Number(prev.grossWeightKg) || 0) + totalWeightKg).toFixed(3));
 
       const nextItems = hasOnlyBlankPlaceholder
         ? newLines
@@ -3484,6 +3510,17 @@ export function WarehouseShipmentDetail({ tab }: { tab: DocumentTab }) {
           doc.tradingSaleId ||
           tradingItems.find((it) => it.palletNo?.startsWith("TRD-BOX"))?.palletNo ||
           doc.id
+        }
+        boxCount={
+          doc.tradingSaleId
+            ? Math.max(
+                0,
+                ...(doc.scannedBoxes || []).map((b) => {
+                  const prefix = `${doc.tradingSaleId}-B`;
+                  return b.barcode?.startsWith(prefix) ? Number(b.barcode.slice(prefix.length)) || 0 : 0;
+                })
+              ) || undefined
+            : undefined
         }
         sale={{
           docNo: doc.tradingSaleId || doc.id || "SHP-BOX",

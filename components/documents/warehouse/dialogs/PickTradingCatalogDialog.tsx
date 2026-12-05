@@ -54,7 +54,8 @@ interface PickTradingCatalogDialogProps {
       accountCode: "2910";
       notes?: string;
     }>,
-    linkedSaleId?: string
+    linkedSaleId?: string,
+    packing?: { packagesCount?: number; grossWeightKg?: number }
   ) => void;
 }
 
@@ -119,8 +120,9 @@ export function PickTradingCatalogDialog({
   }, [tradingCatalog, selectedCategory, searchQuery]);
 
   // Pre-packaged TRD sales matching customer
+  // Faqat omborda qadoqlangan (status "Packed") savdolar jo'natishga tayyor
   const relevantSales = useMemo(() => {
-    const list = tradingSales || [];
+    const list = (tradingSales || []).filter((s) => s.status === "Packed");
     if (!buyerCustomer?.trim()) return list;
     const q = buyerCustomer.toLowerCase().trim();
     const matched = list.filter((s) => s.customer?.toLowerCase().includes(q));
@@ -207,7 +209,10 @@ export function PickTradingCatalogDialog({
       };
     });
 
-    onSelectItems(mapped, sale.docNo || sale.id);
+    onSelectItems(mapped, sale.docNo || sale.id, {
+      packagesCount: sale.packagesCount,
+      grossWeightKg: sale.grossWeightKg,
+    });
     onOpenChange(false);
   };
 
@@ -410,13 +415,12 @@ export function PickTradingCatalogDialog({
                 {relevantSales.length === 0 ? (
                   <div className="h-48 flex flex-col items-center justify-center p-6 text-center text-xs text-muted-foreground space-y-2">
                     <AlertCircle className="size-6 text-muted-foreground opacity-50" />
-                    <p>Ushbu mijoz uchun alohida qadoqlangan to&apos;plamlar yo&apos;q.</p>
-                    <p className="text-[11px]">Yuqoridagi «Katalogdan tanlash» yorlig&apos;idan tovarlarni to&apos;g&apos;ridan-to&apos;g&apos;ri qo&apos;shing.</p>
+                    <p>Qadoqlangan savdo yo&apos;q</p>
                   </div>
                 ) : (
                   relevantSales.map((sale) => {
                     const isSelected = selectedSale?.id === sale.id;
-                    const isShipped = !!sale.linkedShipmentId;
+                    const isShipped = !!sale.linkedShipmentId && !sale.linkedShipmentId.startsWith("draft-");
                     const itemsCount = sale.items?.length || 0;
                     const totalQty = (sale.items || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0);
 
@@ -434,7 +438,7 @@ export function PickTradingCatalogDialog({
                           <div className="flex items-center gap-1.5">
                             <Package className="size-3.5 text-blue-600" />
                             <span className="font-mono font-bold text-foreground">
-                              TRD-BOX [{sale.docNo}]
+                              {sale.docNo}
                             </span>
                           </div>
                           <Badge
@@ -443,7 +447,7 @@ export function PickTradingCatalogDialog({
                               isShipped ? "bg-muted text-muted-foreground" : "bg-emerald-600 text-white"
                             }`}
                           >
-                            {isShipped ? `Yuklangan (${sale.linkedShipmentId})` : "Omborda tayyor"}
+                            {isShipped ? sale.linkedShipmentId : "Tayyor"}
                           </Badge>
                         </div>
 
@@ -452,7 +456,7 @@ export function PickTradingCatalogDialog({
                         <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-border/50 text-muted-foreground font-mono">
                           <span>{sale.date}</span>
                           <span>
-                            {itemsCount} ta tovar ({totalQty.toLocaleString()} dona)
+                            {sale.packagesCount || 1} quti · {itemsCount} poz. · {totalQty.toLocaleString()}
                           </span>
                         </div>
                       </div>
@@ -472,7 +476,7 @@ export function PickTradingCatalogDialog({
                           <span>{selectedSale.docNo} tovarlari</span>
                         </div>
                         <div className="text-[10px] text-muted-foreground font-mono">
-                          TRD-BOX-{selectedSale.docNo}
+                          {selectedSale.packagesCount || 1} quti{selectedSale.grossWeightKg ? ` · ${selectedSale.grossWeightKg} kg` : ""}
                         </div>
                       </div>
                       <Button

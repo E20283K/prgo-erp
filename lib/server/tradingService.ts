@@ -249,6 +249,9 @@ export async function getTradingSales(companyCode = "PRINTGOO"): Promise<Trading
     status: s.status as any,
     items: itemsBySale.get(s.id) || [],
     linkedShipmentId: (s as any).linkedShipmentId || undefined,
+    packagesCount: s.packagesCount ?? undefined,
+    grossWeightKg: s.grossWeightKg != null ? Number(s.grossWeightKg) : undefined,
+    packedAt: s.packedAt ? s.packedAt.toISOString() : undefined,
     notes: s.notes || "",
     createdAt: s.createdAt.toISOString(),
     updatedAt: s.updatedAt.toISOString(),
@@ -333,6 +336,27 @@ export async function upsertTradingSale(
     paymentMethod: paymentMethodDb as any,
     status: (payload.status || "Draft") as any,
     linkedShipmentId: payload.linkedShipmentId || null,
+    // Qadoq ma'lumoti faqat qadoqlangan (yoki undan keyingi) hujjatda saqlanadi
+    packagesCount:
+      payload.status === "Draft" || payload.status === "Cancelled"
+        ? null
+        : Number(payload.packagesCount) > 0
+        ? Math.floor(Number(payload.packagesCount))
+        : null,
+    grossWeightKg:
+      payload.status === "Draft" || payload.status === "Cancelled"
+        ? null
+        : Number(payload.grossWeightKg) > 0
+        ? String(Number(payload.grossWeightKg))
+        : null,
+    packedAt:
+      payload.status === "Draft" || payload.status === "Cancelled"
+        ? null
+        : payload.packedAt
+        ? new Date(payload.packedAt)
+        : payload.status === "Packed"
+        ? new Date()
+        : null,
     notes: payload.notes || "",
     updatedAt: new Date(),
   };

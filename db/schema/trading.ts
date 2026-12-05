@@ -32,6 +32,8 @@ export const yttTurnoverStatusEnum = pgEnum("trading_ytt_status", [
 
 export const tradingDocStatusEnum = pgEnum("trading_doc_status", [
   "Draft",
+  // Qadoqlangan, stiker yopishtirilgan, omborda jo'natishga tayyor
+  "Packed",
   "Posted",
   "Cancelled",
 ]);
@@ -120,6 +122,10 @@ export const tradingSales = pgTable(
     paymentMethod: tradingPaymentMethodEnum("payment_method").default("bank_wire").notNull(),
     status: tradingDocStatusEnum("status").default("Draft").notNull(),
     linkedShipmentId: varchar("linked_shipment_id", { length: 128 }),
+    // Qadoq: quti soni, umumiy brutto vazn, qadoqlangan vaqt
+    packagesCount: integer("packages_count"),
+    grossWeightKg: numeric("gross_weight_kg", { precision: 12, scale: 3 }),
+    packedAt: timestamp("packed_at", { withTimezone: true }),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
