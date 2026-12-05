@@ -1037,6 +1037,8 @@ export function ToolingOrdersGrid() {
       amount: item.estimatedCost || 0,
       currency: item.currency || opts.currency || "UZS",
       specDetails: item.specDetails || "",
+      // Die kind and sizes from the work order; the dialog still lets them be corrected
+      toolingSpec: { ...(item.toolingSpec || {}) },
       deliveryDeadline: opts.deadline || new Date().toISOString().split("T")[0],
       fileUrl: item.fileUrl,
       fileName: item.fileName,

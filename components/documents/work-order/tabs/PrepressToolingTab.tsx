@@ -97,7 +97,15 @@ import {
   WorkOrderFormData,
   OrderAttachment,
 } from "../types";
-import { toolingDeliveryCost, toolingItemTotalCost } from "../toolingItems";
+import {
+  toolingAutoDieSpec,
+  toolingAutoName,
+  toolingAutoSpec,
+  toolingDeliveryCost,
+  toolingItemTotalCost,
+  toolingOrderLabel,
+  withToolingAutoText,
+} from "../toolingItems";
 import type { LastToolingPrice } from "@/lib/server/supplierService";
 import { ComboboxSelect, type ComboboxOption } from "@/components/ui/combobox";
 import { useWorkspaceStore } from "@/store/workspaceStore";
@@ -108,6 +116,40 @@ const GridEditor = dynamic(
   () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
+
+/** Text input filled from the order; once edited, a button puts the generated text back. */
+function AutoTextInput({
+  value,
+  auto,
+  onChange,
+}: {
+  value: string;
+  auto: string;
+  onChange: (value: string) => void;
+}) {
+  const custom = !!auto && value.trim() !== auto;
+  return (
+    <div className="relative">
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={auto}
+        className={cn("h-7 text-xs bg-background", custom && "pr-7")}
+      />
+      {custom && (
+        <button
+          type="button"
+          onClick={() => onChange(auto)}
+          title={`Avtomatik: ${auto}`}
+          aria-label="Avtomatik matnga qaytarish"
+          className="absolute right-1 top-1/2 -translate-y-1/2 size-5 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
+        >
+          <RotateCcw className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 interface PrepressToolingTabProps {
   formData: WorkOrderFormData;
@@ -240,11 +282,16 @@ export function PrepressToolingTab({
         documentData: {
           workOrderNo: docNo,
           viewMode: remake ? "orders" : "deficits",
-          orderItem: { nonce: `${item.id}-${Date.now()}`, workOrderNo: docNo, item, remake },
+          orderItem: {
+            nonce: `${item.id}-${Date.now()}`,
+            workOrderNo: docNo,
+            item: { ...item, toolingSpec: toolingAutoDieSpec(item, formData) ?? item.toolingSpec },
+            remake,
+          },
         },
       });
     },
-    [openTab, docNo, addNotification]
+    [openTab, docNo, addNotification, formData]
   );
 
   useEffect(() => {
@@ -259,6 +306,29 @@ export function PrepressToolingTab({
   // Modals state
   const [isAddEditOpen, setIsAddEditOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Partial<WorkOrderToolingItem> | null>(null);
+  const autoLabel = toolingOrderLabel(docNo, formData.product);
+  /** Kind, side or phase changed in the dialog: the name and spec follow unless the user wrote their own. */
+  const patchEditingKind = (patch: Partial<WorkOrderToolingItem>) =>
+    setEditingItem((prev) => (prev ? withToolingAutoText(prev, patch, autoLabel, formData) : prev));
+  const startNewItem = (
+    category: ToolingCategory,
+    quantity: number,
+    [usdCost, uzsCost]: [number, number],
+    extra: Partial<WorkOrderToolingItem> = {}
+  ) => {
+    const base = { category, phase: "production" as const, ...extra };
+    setEditingItem({
+      ...base,
+      name: toolingAutoName(base, autoLabel),
+      specDetails: toolingAutoSpec(base, formData),
+      quantity,
+      unit: "dona",
+      estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? usdCost : uzsCost,
+      currency: formData.currency || "UZS",
+      status: "Draft",
+    });
+    setIsAddEditOpen(true);
+  };
   const [fileError, setFileError] = useState(false);
 
   // Supplier orders placed for the item being edited (a remake adds a newer one)
@@ -807,6 +877,7 @@ export function PrepressToolingTab({
       side: editingItem.side,
       name: editingItem.name,
       specDetails: editingItem.specDetails || "",
+      toolingSpec: toolingAutoDieSpec({ category: editingItem.category || "ctp_plates" }, formData),
       quantity: Number(editingItem.quantity) || 1,
       unit: editingItem.unit || "dona",
       estimatedCost: Number(editingItem.estimatedCost) || 0,
@@ -992,21 +1063,7 @@ export function PrepressToolingTab({
             />
             <DropdownMenuContent align="start" className="w-56 text-xs">
               <DropdownMenuItem
-                onClick={() => {
-                  const isDraftDocNo = !docNo || docNo.startsWith("draft-") || docNo.startsWith("temp-");
-                  const displayDocNo = !isDraftDocNo ? docNo : (formData.product ? formData.product : "");
-                  setEditingItem({
-                    category: "ctp_plates",
-                    name: displayDocNo ? `${displayDocNo} CTP Metall Forma Komplekti` : "CTP Metall Forma Komplekti",
-                    specDetails: `Format: ${formData.pressSheetW || 700}×${formData.pressSheetH || 1000} mm, CMYK 4 rang`,
-                    quantity: 4,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 25 : 300000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("ctp_plates", 4, [25, 300000], { side: "set" })}
                 className="gap-2 cursor-pointer"
               >
                 <Layers className="w-3.5 h-3.5 text-blue-600" />
@@ -1014,19 +1071,7 @@ export function PrepressToolingTab({
               </DropdownMenuItem>
 
               <DropdownMenuItem
-                onClick={() => {
-                  setEditingItem({
-                    category: "die_cutting",
-                    name: `${formData.product || "Mahsulot"} Kesish Shtampi`,
-                    specDetails: `Format: ${formData.width || 700}×${formData.height || 1000} mm (Tekis shtansforma, pichoq 23.8 mm)`,
-                    quantity: 1,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 65 : 800000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("die_cutting", 1, [65, 800000], {})}
                 className="gap-2 cursor-pointer"
               >
                 <Stamp className="w-3.5 h-3.5 text-amber-600" />
@@ -1034,19 +1079,7 @@ export function PrepressToolingTab({
               </DropdownMenuItem>
 
               <DropdownMenuItem
-                onClick={() => {
-                  setEditingItem({
-                    category: "foil_cliche",
-                    name: `${formData.product || "Mahsulot"} Zarhal Klishesi`,
-                    specDetails: "Material: Latun (Jez 3mm), Termo-folga",
-                    quantity: 1,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 30 : 350000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("foil_cliche", 1, [30, 350000], {})}
                 className="gap-2 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5 text-yellow-600" />
@@ -1054,19 +1087,7 @@ export function PrepressToolingTab({
               </DropdownMenuItem>
 
               <DropdownMenuItem
-                onClick={() => {
-                  setEditingItem({
-                    category: "emboss_cliche",
-                    name: `${formData.product || "Mahsulot"} Kongrev Klishesi`,
-                    specDetails: "Material: Magniy 4mm (Kongrev/Bo'rtma)",
-                    quantity: 1,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 25 : 300000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("emboss_cliche", 1, [25, 300000], {})}
                 className="gap-2 cursor-pointer"
               >
                 <Stamp className="w-3.5 h-3.5 text-purple-600" />
@@ -1074,21 +1095,7 @@ export function PrepressToolingTab({
               </DropdownMenuItem>
 
               <DropdownMenuItem
-                onClick={() => {
-                  const isDraftDocNo = !docNo || docNo.startsWith("draft-") || docNo.startsWith("temp-");
-                  const displayDocNo = !isDraftDocNo ? docNo : (formData.product ? formData.product : "");
-                  setEditingItem({
-                    category: "flexo_polymer",
-                    name: displayDocNo ? `${displayDocNo} Flexo Polimer Klishe Komplekti` : "Flexo Polimer Klishe Komplekti",
-                    specDetails: `Format: ${formData.width || 330} mm, qalinligi 1.14 mm / 1.70 mm, CMYK`,
-                    quantity: 4,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 40 : 450000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("flexo_polymer", 4, [40, 450000], { side: "set" })}
                 className="gap-2 cursor-pointer"
               >
                 <Layers className="w-3.5 h-3.5 text-cyan-600" />
@@ -1376,21 +1383,7 @@ export function PrepressToolingTab({
             </ContextMenuSubTrigger>
             <ContextMenuSubContent className="text-xs w-56">
               <ContextMenuItem
-                onClick={() => {
-                  const isDraftDocNo = !docNo || docNo.startsWith("draft-") || docNo.startsWith("temp-");
-                  const displayDocNo = !isDraftDocNo ? docNo : (formData.product ? formData.product : "");
-                  setEditingItem({
-                    category: "ctp_plates",
-                    name: displayDocNo ? `${displayDocNo} CTP Metall Forma Komplekti` : "CTP Metall Forma Komplekti",
-                    specDetails: `Format: ${formData.pressSheetW || 700}×${formData.pressSheetH || 1000} mm, CMYK`,
-                    quantity: 4,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 25 : 300000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("ctp_plates", 4, [25, 300000], { side: "set" })}
                 className="gap-2 cursor-pointer"
               >
                 <Layers className="w-3.5 h-3.5 text-blue-600" />
@@ -1398,19 +1391,7 @@ export function PrepressToolingTab({
               </ContextMenuItem>
 
               <ContextMenuItem
-                onClick={() => {
-                  setEditingItem({
-                    category: "die_cutting",
-                    name: `${formData.product || "Mahsulot"} Kesish Shtampi`,
-                    specDetails: `Format: ${formData.width || 700}×${formData.height || 1000} mm (Tekis shtansforma, pichoq 23.8 mm)`,
-                    quantity: 1,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 65 : 800000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("die_cutting", 1, [65, 800000], {})}
                 className="gap-2 cursor-pointer"
               >
                 <Stamp className="w-3.5 h-3.5 text-amber-600" />
@@ -1418,19 +1399,7 @@ export function PrepressToolingTab({
               </ContextMenuItem>
 
               <ContextMenuItem
-                onClick={() => {
-                  setEditingItem({
-                    category: "foil_cliche",
-                    name: `${formData.product || "Mahsulot"} Zarhal Klishesi`,
-                    specDetails: "Material: Latun (Jez 3mm), Termo-folga",
-                    quantity: 1,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 30 : 350000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("foil_cliche", 1, [30, 350000], {})}
                 className="gap-2 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5 text-yellow-600" />
@@ -1438,19 +1407,7 @@ export function PrepressToolingTab({
               </ContextMenuItem>
 
               <ContextMenuItem
-                onClick={() => {
-                  setEditingItem({
-                    category: "emboss_cliche",
-                    name: `${formData.product || "Mahsulot"} Kongrev Klishesi`,
-                    specDetails: "Material: Magniy 4mm (Kongrev/Bo'rtma)",
-                    quantity: 1,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 25 : 300000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("emboss_cliche", 1, [25, 300000], {})}
                 className="gap-2 cursor-pointer"
               >
                 <Stamp className="w-3.5 h-3.5 text-purple-600" />
@@ -1458,21 +1415,7 @@ export function PrepressToolingTab({
               </ContextMenuItem>
 
               <ContextMenuItem
-                onClick={() => {
-                  const isDraftDocNo = !docNo || docNo.startsWith("draft-") || docNo.startsWith("temp-");
-                  const displayDocNo = !isDraftDocNo ? docNo : (formData.product ? formData.product : "");
-                  setEditingItem({
-                    category: "flexo_polymer",
-                    name: displayDocNo ? `${displayDocNo} Flexo Polimer Klishe Komplekti` : "Flexo Polimer Klishe Komplekti",
-                    specDetails: `Format: ${formData.width || 330} mm, qalinligi 1.14 mm / 1.70 mm, CMYK`,
-                    quantity: 4,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 40 : 450000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("flexo_polymer", 4, [40, 450000], { side: "set" })}
                 className="gap-2 cursor-pointer"
               >
                 <Layers className="w-3.5 h-3.5 text-cyan-600" />
@@ -1482,23 +1425,7 @@ export function PrepressToolingTab({
               <ContextMenuSeparator />
 
               <ContextMenuItem
-                onClick={() => {
-                  const isDraftDocNo = !docNo || docNo.startsWith("draft-") || docNo.startsWith("temp-");
-                  const displayDocNo = !isDraftDocNo ? docNo : (formData.product ? formData.product : "");
-                  setEditingItem({
-                    category: "ctp_plates",
-                    name: displayDocNo ? `${displayDocNo} CTP Remake (Qayta chiqarish)` : "CTP Remake (Qayta chiqarish)",
-                    specDetails: "Brak yoki matn xatosi sababli qayta chiqarish",
-                    quantity: 1,
-                    unit: "dona",
-                    estimatedCost: (formData.currency || "UZS").toUpperCase() === "USD" ? 10 : 75000,
-                    currency: formData.currency || "UZS",
-                    status: "Draft",
-                    isRemake: true,
-                    faultParty: "prepress",
-                  });
-                  setIsAddEditOpen(true);
-                }}
+                onClick={() => startNewItem("ctp_plates", 1, [10, 75000], { side: "set", isRemake: true, faultParty: "prepress" })}
                 className="gap-2 cursor-pointer text-rose-600"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1622,489 +1549,318 @@ export function PrepressToolingTab({
           </DialogHeader>
 
           {editingItem && (
-            <div className="flex-1 overflow-y-auto space-y-3 py-2 pr-1 text-xs">
-              {/* Row 1: Category & Status */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground font-medium">Jihoz toifasi *</Label>
-                  <Select
-                    value={editingItem.category}
-                    onValueChange={(val: any) => setEditingItem((prev) => ({ ...prev, category: val }))}
-                  >
-                    <SelectTrigger className="h-8 text-xs bg-background">
-                      <SelectValue>
-                        {(val) => CATEGORY_CONFIG[val as ToolingCategory]?.label || val}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ctp_plates" className="text-xs">CTP Metall Forma (Offset)</SelectItem>
-                      <SelectItem value="die_cutting" className="text-xs">Kesish Shtansformasi (Die-cutting)</SelectItem>
-                      <SelectItem value="foil_cliche" className="text-xs">Folga Klishesi (Jez / Latun)</SelectItem>
-                      <SelectItem value="emboss_cliche" className="text-xs">Kongrev Klishesi (Magniy)</SelectItem>
-                      <SelectItem value="varnish_plate" className="text-xs">Lak Trafareti / Polimer</SelectItem>
-                      <SelectItem value="flexo_polymer" className="text-xs">Flexo Fotopolimer Forma</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground font-medium">Buyurtma holati *</Label>
-                  <Select
-                    value={editingItem.status || "Draft"}
-                    onValueChange={(val: any) => setEditingItem((prev) => ({ ...prev, status: val || "Draft" }))}
-                  >
-                    <SelectTrigger className="h-8 text-xs bg-background">
-                      <SelectValue>
-                        {(val) => STATUS_CONFIG[val as ToolingStatus]?.label || val || "Qoralama"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Draft" className="text-xs">Qoralama (Kutilmoqda)</SelectItem>
-                      <SelectItem value="Ordered" className="text-xs">Buyurtma berildi</SelectItem>
-                      <SelectItem value="In_Production" className="text-xs">Ishlab chiqarilmoqda</SelectItem>
-                      <SelectItem value="Ready" className="text-xs">Tayyor</SelectItem>
-                      <SelectItem value="Delivered" className="text-xs">Yetkazib berildi</SelectItem>
-                      <SelectItem value="Mounted" className="text-xs">Stanokka o&apos;rnatildi</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Plate sets: which print side this file is for */}
-              {(editingItem.category === "ctp_plates" || editingItem.category === "flexo_polymer") && (
-                <div className="space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground font-medium">Tomon</Label>
-                  <div className="grid grid-cols-3 gap-1">
-                    {(
-                      [
-                        ["front", "Oldi"],
-                        ["back", "Orqa"],
-                        ["set", "Komplekt"],
-                      ] as const
-                    ).map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={editingItem.side === value}
-                        onClick={() => setEditingItem((prev) => ({ ...prev, side: value }))}
-                        className={cn(
-                          "h-7 px-1.5 rounded border text-xs font-medium transition-colors",
-                          editingItem.side === value
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border bg-card hover:bg-muted"
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Row 2: Name */}
-              <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground font-medium">Jihoz / Qolip nomi *</Label>
-                <Input
-                  value={editingItem.name || ""}
-                  onChange={(e) => setEditingItem((prev) => ({ ...prev, name: e.target.value }))}
-                  placeholder="Masalan: Shokolad qutisi shtampi FEFCO yoki 4 dona CTP forma"
-                  className="h-8 text-xs bg-background"
-                />
-              </div>
-
-              {/* Row 3: Technical Spec & Format */}
-              <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground font-medium">
-                  Texnik spetsifikatsiya &amp; format
-                </Label>
-                <Input
-                  value={editingItem.specDetails || ""}
-                  onChange={(e) => setEditingItem((prev) => ({ ...prev, specDetails: e.target.value }))}
-                  placeholder="700×1000 mm, pichoq balandligi 23.8 mm, latun 3 mm CNC..."
-                  className="h-8 text-xs bg-background"
-                />
-              </div>
-
-              {/* Row 4: Quantity, Unit, Unit Price, Total Cost */}
-              <div className="grid grid-cols-12 gap-2.5">
-                <div className="col-span-3 space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground font-medium">Miqdori *</Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={editingItem.quantity ?? 1}
-                    onChange={(e) => {
-                      const qty = Math.max(1, parseInt(e.target.value) || 1);
-                      const currentUnitPrice = (editingItem.estimatedCost || 0) / Math.max(1, editingItem.quantity || 1);
-                      setEditingItem((prev) => ({
-                        ...prev,
-                        quantity: qty,
-                        estimatedCost: Math.round(currentUnitPrice * qty),
-                      }));
-                    }}
-                    className="h-8 text-xs font-mono bg-background"
-                  />
-                </div>
-
-                <div className="col-span-3 space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground font-medium">Birligi *</Label>
-                  <Select
-                    value={editingItem.unit || "dona"}
-                    onValueChange={(val: any) => setEditingItem((prev) => ({ ...prev, unit: val || "dona" }))}
-                  >
-                    <SelectTrigger className="h-8 text-xs bg-background">
-                      <SelectValue>{(val) => val || "dona"}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="dona" className="text-xs">dona</SelectItem>
-                      <SelectItem value="komplekt" className="text-xs">komplekt</SelectItem>
-                      <SelectItem value="kv.sm" className="text-xs">kv.sm (sm²)</SelectItem>
-                      <SelectItem value="kv.m" className="text-xs">kv.m</SelectItem>
-                      <SelectItem value="metr" className="text-xs">metr</SelectItem>
-                      <SelectItem value="list" className="text-xs">list (varaq)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="col-span-3 space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground font-medium truncate" title="1 birlik narxi">
-                    Dona narxi
-                  </Label>
-                  <MoneyInput
-                    thousandSeparator=" "
-                    decimalScale={2}
-                    value={
-                      editingItem.quantity && editingItem.quantity > 0
-                        ? Math.round(((editingItem.estimatedCost || 0) / editingItem.quantity) * 100) / 100
-                        : 0
-                    }
-                    onValueChange={(values, info) => {
-                      if (info.source !== "event") return;
-                      setPriceTouched(true);
-                      const uPrice = values.floatValue ?? 0;
-                      const qty = editingItem.quantity || 1;
-                      setEditingItem((prev) => ({
-                        ...prev,
-                        estimatedCost: Math.round(uPrice * qty * 100) / 100,
-                      }));
-                    }}
-                    className="h-8 text-xs font-mono bg-background"
-                  />
-                </div>
-
-                <div className="col-span-3 space-y-1.5">
-                  <Label
-                    className="text-[11px] text-muted-foreground font-medium truncate"
-                    title={`Jami summa (${editingItem.currency || formData.currency || "UZS"})`}
-                  >
-                    Jami summa
-                  </Label>
-                  <MoneyInput
-                    thousandSeparator=" "
-                    decimalScale={2}
-                    value={editingItem.estimatedCost || 0}
-                    onValueChange={(values, info) => {
-                      if (info.source !== "event") return;
-                      setPriceTouched(true);
-                      setEditingItem((prev) => ({
-                        ...prev,
-                        estimatedCost: values.floatValue ?? 0,
-                      }));
-                    }}
-                    className="h-8 text-xs font-mono bg-background font-semibold"
-                  />
-                </div>
-              </div>
-
-              {lastPrice && (
-                <div className="flex items-center gap-1.5 -mt-1 text-[11px] text-muted-foreground min-w-0">
-                  <History className="size-3.5 shrink-0" />
-                  <span className="truncate" title={`${lastPrice.supplierName} · ${lastPrice.orderNo} · ${lastPrice.orderDate}`}>
-                    Oxirgi narx:{" "}
-                    <span className="font-mono text-foreground">
-                      {lastPrice.unitPrice.toLocaleString("uz-UZ")} {lastPrice.currency}
-                    </span>{" "}
-                    · {lastPrice.supplierName} · {lastPrice.orderNo} · {lastPrice.orderDate}
-                  </span>
-                  {Math.abs(
-                    lastPrice.unitPrice -
-                      (editingItem.estimatedCost || 0) / Math.max(1, editingItem.quantity || 1)
-                  ) >= 0.01 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPriceTouched(false);
-                        setEditingItem((prev) => ({
-                          ...prev,
-                          estimatedCost:
-                            Math.round(lastPrice.unitPrice * Math.max(1, prev?.quantity || 1) * 100) / 100,
-                        }));
-                      }}
-                      className="shrink-0 h-6 px-2 rounded border border-border bg-card hover:bg-muted text-foreground font-medium"
+            <div className="flex-1 overflow-y-auto py-1 pr-1 text-xs divide-y divide-border">
+              {/* Asosiy */}
+              <section className="space-y-2 pb-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Asosiy</div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-muted-foreground font-medium">Toifa *</Label>
+                    <Select
+                      value={editingItem.category}
+                      onValueChange={(val: any) => patchEditingKind({ category: val })}
                     >
-                      Qo&apos;llash
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Row 5: Storage Location */}
-              <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground font-medium flex items-center gap-1.5">
-                  <MapPin className="w-3 h-3 text-muted-foreground" />
-                  <span>Ombor / Stellaj joylashuvi (Inventar)</span>
-                </Label>
-                <Input
-                  value={editingItem.location || ""}
-                  onChange={(e) => setEditingItem((prev) => ({ ...prev, location: e.target.value }))}
-                  placeholder="Masalan: SHELF-A1, RACK-CYL-02 yoki Stanok yoni..."
-                  className="h-8 text-xs font-mono bg-background"
-                />
-              </div>
-
-              {/* Centralized Procurement Notice */}
-              <div className="flex items-center justify-between px-2.5 py-2 rounded bg-muted/40 border border-border text-[11px]">
-                <div className="flex items-center gap-2">
-                  {editingItem.purchaseOrderNo ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                      <div className="flex flex-col">
-                        <span className="font-medium text-foreground">
-                          Rasmiy PO: {editingItem.purchaseOrderNo} ({editingItem.supplierName || "Ta'minotchi"})
-                        </span>
-                        <span className="text-[10px] text-muted-foreground">
-                          Holati: {STATUS_CONFIG[editingItem.status as ToolingStatus]?.label || editingItem.status}
-                        </span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <Stamp className="w-3.5 h-3.5 text-primary shrink-0" />
-                      <div className="flex flex-col">
-                        <span className="font-medium text-foreground">
-                          Markazlashtirilgan ta&apos;minot
-                        </span>
-                        <span className="text-[10px] text-muted-foreground">
-                          Ta&apos;minotchi tanlash va rasmiy xarid &quot;Qoliplar va CTP buyurtmalari&quot; modulida amalga oshiriladi.
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
-                {editingItem.purchaseOrderNo ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 text-[10px] gap-1 text-emerald-600 dark:text-emerald-400 p-1 cursor-pointer"
-                    onClick={() => handleOpenSupplierOrders(editingItem.supplierId, editingItem.supplierName)}
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    <span>Ta&apos;minotchida ko&apos;rish</span>
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-6 text-[10px] gap-1 text-primary p-1 cursor-pointer"
-                    onClick={() => {
-                      setIsAddEditOpen(false);
-                      handleOpenToolingRegistry();
-                    }}
-                  >
-                    <Stamp className="w-3 h-3" />
-                    <span>Reestrda ochish</span>
-                  </Button>
-                )}
-              </div>
-
-              {/* Row 6: Attachments: Photo and CAD / Dieline file */}
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                {/* Jihoz fotosurati */}
-                <div className="border border-border rounded-md p-2.5 bg-muted/20 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-[11px] font-medium text-foreground flex items-center gap-1.5">
-                      <ImageIcon className="w-3.5 h-3.5 text-blue-500" />
-                      <span>Jihoz fotosurati</span>
-                    </Label>
-                    {editingItem.imageUrl && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="h-5 w-5 text-destructive p-0 cursor-pointer"
-                        onClick={() => setEditingItem((prev) => ({ ...prev, imageUrl: undefined }))}
-                        title="Rasmni o'chirish"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
-                    )}
+                      <SelectTrigger className="h-7 w-full text-xs bg-background">
+                        <SelectValue>
+                          {(val) => CATEGORY_CONFIG[val as ToolingCategory]?.label || val}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ctp_plates" className="text-xs">CTP Metall Forma (Offset)</SelectItem>
+                        <SelectItem value="die_cutting" className="text-xs">Kesish Shtansformasi (Die-cutting)</SelectItem>
+                        <SelectItem value="foil_cliche" className="text-xs">Folga Klishesi (Jez / Latun)</SelectItem>
+                        <SelectItem value="emboss_cliche" className="text-xs">Kongrev Klishesi (Magniy)</SelectItem>
+                        <SelectItem value="varnish_plate" className="text-xs">Lak Trafareti / Polimer</SelectItem>
+                        <SelectItem value="flexo_polymer" className="text-xs">Flexo Fotopolimer Forma</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
 
-                  {editingItem.imageUrl ? (
-                    <div className="flex items-center gap-2.5">
-                      <img
-                        src={editingItem.imageUrl}
-                        alt="Jihoz fotosurati"
-                        className="h-16 w-20 object-cover rounded border border-border bg-background cursor-pointer hover:opacity-90 transition-opacity shrink-0"
-                        onClick={() => setActivePreviewImage(editingItem.imageUrl!)}
-                        title="Kattalashtirib ko'rish"
-                      />
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <div className="text-[11px] text-muted-foreground font-mono truncate">
-                          Yuklangan fotosurat
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-6 px-2 text-[10px] gap-1 cursor-pointer"
-                          onClick={() => imageFileInputRef.current?.click()}
-                        >
-                          <Upload className="w-2.5 h-2.5" />
-                          <span>Almashtirish</span>
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      onClick={() => imageFileInputRef.current?.click()}
-                      className="border border-dashed border-border rounded p-3 text-center cursor-pointer hover:bg-muted/40 transition-colors space-y-1"
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-muted-foreground font-medium">Holat *</Label>
+                    <Select
+                      value={editingItem.status || "Draft"}
+                      onValueChange={(val: any) => setEditingItem((prev) => ({ ...prev, status: val || "Draft" }))}
                     >
-                      <Upload className="w-4 h-4 mx-auto text-muted-foreground" />
-                      <div className="text-[11px] font-medium text-muted-foreground">Fotosurat yuklash</div>
-                      <div className="text-[10px] text-muted-foreground/70">JPG, PNG, WEBP</div>
-                    </div>
-                  )}
-                  <input
-                    ref={imageFileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleImageUpload}
-                  />
+                      <SelectTrigger className="h-7 w-full text-xs bg-background">
+                        <SelectValue>
+                          {(val) => STATUS_CONFIG[val as ToolingStatus]?.label || val || "Qoralama"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Draft" className="text-xs">Qoralama (Kutilmoqda)</SelectItem>
+                        <SelectItem value="Ordered" className="text-xs">Buyurtma berildi</SelectItem>
+                        <SelectItem value="In_Production" className="text-xs">Ishlab chiqarilmoqda</SelectItem>
+                        <SelectItem value="Ready" className="text-xs">Tayyor</SelectItem>
+                        <SelectItem value="Delivered" className="text-xs">Yetkazib berildi</SelectItem>
+                        <SelectItem value="Mounted" className="text-xs">Stanokka o&apos;rnatildi</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-muted-foreground font-medium">Bosqich</Label>
+                    <Select
+                      value={editingItem.phase || "production"}
+                      onValueChange={(val: any) => patchEditingKind({ phase: val })}
+                    >
+                      <SelectTrigger className="h-7 w-full text-xs bg-background">
+                        <SelectValue>
+                          {(val) => (val === "sample" ? "Namuna" : "Ishlab chiqarish")}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="production" className="text-xs">Ishlab chiqarish</SelectItem>
+                        <SelectItem value="sample" className="text-xs">Namuna</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
-                {/* CAD / Dieline / Texnik fayl */}
                 <div
                   className={cn(
-                    "border rounded-md p-2.5 transition-colors space-y-2",
-                    fileError && !editingItem.fileUrl
-                      ? "border-destructive/80 bg-destructive/5"
-                      : "border-border bg-muted/20"
+                    "grid gap-2",
+                    (editingItem.category === "ctp_plates" || editingItem.category === "flexo_polymer") &&
+                      "grid-cols-[1fr_200px]"
                   )}
                 >
-                  <div className="flex items-center justify-between">
-                    <Label
-                      className={cn(
-                        "text-[11px] font-medium flex items-center gap-1.5",
-                        fileError && !editingItem.fileUrl ? "text-destructive" : "text-foreground"
-                      )}
-                    >
-                      <FileText className={cn("w-3.5 h-3.5", fileError && !editingItem.fileUrl ? "text-destructive" : "text-purple-500")} />
-                      <span>CAD / Dieline chizma</span>
-                    </Label>
-                    {editingItem.fileUrl && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="h-5 w-5 text-destructive p-0 cursor-pointer"
-                        onClick={() => setEditingItem((prev) => ({ ...prev, fileUrl: undefined, fileName: undefined }))}
-                        title="Faylni o'chirish"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
-                    )}
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-muted-foreground font-medium">Nomi *</Label>
+                    <AutoTextInput
+                      value={editingItem.name || ""}
+                      auto={editingItem.category ? toolingAutoName(editingItem as Parameters<typeof toolingAutoName>[0], autoLabel) : ""}
+                      onChange={(name) => setEditingItem((prev) => ({ ...prev, name }))}
+                    />
                   </div>
 
-                  {editingItem.fileUrl ? (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5 p-1.5 rounded bg-background border border-border">
-                        <FileText className="w-4 h-4 text-purple-500 shrink-0" />
-                        <span className="text-[11px] font-mono truncate flex-1" title={editingItem.fileName || "dieline.pdf"}>
-                          {editingItem.fileName || "dieline.pdf"}
-                        </span>
+                  {/* Plate sets: which print side this file is for */}
+                  {(editingItem.category === "ctp_plates" || editingItem.category === "flexo_polymer") && (
+                    <div className="space-y-1">
+                      <Label className="text-[11px] text-muted-foreground font-medium">Tomon</Label>
+                      <div className="grid grid-cols-3 h-7 rounded-md border border-border overflow-hidden divide-x divide-border">
+                        {(
+                          [
+                            ["front", "Oldi"],
+                            ["back", "Orqa"],
+                            ["set", "Komplekt"],
+                          ] as const
+                        ).map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={editingItem.side === value}
+                            onClick={() => patchEditingKind({ side: value })}
+                            className={cn(
+                              "px-1.5 text-xs font-medium transition-colors",
+                              editingItem.side === value
+                                ? "bg-primary/10 text-primary"
+                                : "bg-background text-muted-foreground hover:bg-muted"
+                            )}
+                          >
+                            {label}
+                          </button>
+                        ))}
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-6 px-2 text-[10px] gap-1 cursor-pointer"
-                          onClick={() => {
-                            const a = document.createElement("a");
-                            a.href = editingItem.fileUrl!;
-                            a.download = editingItem.fileName || "dieline_drawing.pdf";
-                            a.click();
-                          }}
-                        >
-                          <Download className="w-2.5 h-2.5" />
-                          <span>Yuklab olish</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 px-2 text-[10px] gap-1 text-muted-foreground cursor-pointer"
-                          onClick={() => cadFileInputRef.current?.click()}
-                        >
-                          <Upload className="w-2.5 h-2.5" />
-                          <span>Almashtirish</span>
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      onClick={() => cadFileInputRef.current?.click()}
-                      className={cn(
-                        "border border-dashed rounded p-3 text-center cursor-pointer transition-colors space-y-1",
-                        fileError
-                          ? "border-destructive bg-destructive/10 text-destructive ring-1 ring-destructive/40"
-                          : "border-border hover:bg-muted/40 text-muted-foreground"
-                      )}
-                    >
-                      <FileText className={cn("w-4 h-4 mx-auto", fileError ? "text-destructive" : "text-muted-foreground")} />
-                      <div className={cn("text-[11px] font-medium", fileError ? "text-destructive font-semibold" : "text-muted-foreground")}>
-                        {fileError ? "Chizma faylini biriktirish shart" : "CAD / PDF biriktirish"}
-                      </div>
-                      <div className={cn("text-[10px]", fileError ? "text-destructive/80" : "text-muted-foreground/70")}>
-                        PDF, DXF, CF2, AI, EPS
-                      </div>
-                    </div>
-                  )}
-                  <input
-                    ref={cadFileInputRef}
-                    type="file"
-                    accept=".pdf,.dxf,.cf2,.ai,.eps,.svg"
-                    className="hidden"
-                    onChange={handleCadFileUpload}
-                  />
-                  {fileError && !editingItem.fileUrl && (
-                    <div className="text-[10px] text-destructive font-medium pt-0.5">
-                      Buyurtma berish uchun jihoz chizma fayli yuklanishi shart
                     </div>
                   )}
                 </div>
-              </div>
 
-              {/* Row 7: Notes & Prepress instructions */}
-              <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground font-medium">
-                  Prepress ko&apos;rsatmasi va izohlar
-                </Label>
-                <Textarea
-                  value={editingItem.notes || ""}
-                  onChange={(e) => setEditingItem((prev) => ({ ...prev, notes: e.target.value }))}
-                  placeholder="Stanok operatori yoki pudratchiga maxsus talablar, rezina turi, resurs..."
-                  className="h-14 text-xs bg-background resize-none"
-                />
-              </div>
-
-              {itemOrders.length > 0 && (
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground font-medium">Buyurtmalar</Label>
+                  <Label className="text-[11px] text-muted-foreground font-medium">Spetsifikatsiya</Label>
+                  <AutoTextInput
+                    value={editingItem.specDetails || ""}
+                    auto={editingItem.category ? toolingAutoSpec(editingItem as Parameters<typeof toolingAutoSpec>[0], formData) : ""}
+                    onChange={(specDetails) => setEditingItem((prev) => ({ ...prev, specDetails }))}
+                  />
+                </div>
+
+                {/* Remake fault party */}
+                {editingItem.isRemake && (
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-rose-700 dark:text-rose-300 font-medium">Aybdor tomon</Label>
+                    <Select
+                      value={editingItem.faultParty || "prepress"}
+                      onValueChange={(val: any) => setEditingItem((prev) => ({ ...prev, faultParty: val }))}
+                    >
+                      <SelectTrigger className="h-7 w-full text-xs bg-background border-rose-300 dark:border-rose-900">
+                        <SelectValue>
+                          {(val) => FAULT_PARTY_CONFIG[val] || val}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="prepress" className="text-xs">Prepress xatosi (Dizayn/Spusk)</SelectItem>
+                        <SelectItem value="production" className="text-xs">Ishlab chiqarish (Sexdagi brak)</SelectItem>
+                        <SelectItem value="client" className="text-xs">Mijoz o&apos;zgartirishi</SelectItem>
+                        <SelectItem value="supplier" className="text-xs">Ta&apos;minotchi / Pudratchi defekti</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </section>
+
+              {/* Miqdor va narx */}
+              <section className="space-y-2 py-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Miqdor va narx</div>
+                <div className="grid grid-cols-4 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-muted-foreground font-medium">Miqdori *</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={editingItem.quantity ?? 1}
+                      onChange={(e) => {
+                        const qty = Math.max(1, parseInt(e.target.value) || 1);
+                        const currentUnitPrice = (editingItem.estimatedCost || 0) / Math.max(1, editingItem.quantity || 1);
+                        setEditingItem((prev) => ({
+                          ...prev,
+                          quantity: qty,
+                          estimatedCost: Math.round(currentUnitPrice * qty),
+                        }));
+                      }}
+                      className="h-7 text-xs font-mono bg-background"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-muted-foreground font-medium">Birligi *</Label>
+                    <Select
+                      value={editingItem.unit || "dona"}
+                      onValueChange={(val: any) => setEditingItem((prev) => ({ ...prev, unit: val || "dona" }))}
+                    >
+                      <SelectTrigger className="h-7 w-full text-xs bg-background">
+                        <SelectValue>{(val) => val || "dona"}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="dona" className="text-xs">dona</SelectItem>
+                        <SelectItem value="komplekt" className="text-xs">komplekt</SelectItem>
+                        <SelectItem value="kv.sm" className="text-xs">kv.sm (sm²)</SelectItem>
+                        <SelectItem value="kv.m" className="text-xs">kv.m</SelectItem>
+                        <SelectItem value="metr" className="text-xs">metr</SelectItem>
+                        <SelectItem value="list" className="text-xs">list (varaq)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-muted-foreground font-medium truncate" title="1 birlik narxi">
+                      Dona narxi
+                    </Label>
+                    <MoneyInput
+                      thousandSeparator=" "
+                      decimalScale={2}
+                      value={
+                        editingItem.quantity && editingItem.quantity > 0
+                          ? Math.round(((editingItem.estimatedCost || 0) / editingItem.quantity) * 100) / 100
+                          : 0
+                      }
+                      onValueChange={(values, info) => {
+                        if (info.source !== "event") return;
+                        setPriceTouched(true);
+                        const uPrice = values.floatValue ?? 0;
+                        const qty = editingItem.quantity || 1;
+                        setEditingItem((prev) => ({
+                          ...prev,
+                          estimatedCost: Math.round(uPrice * qty * 100) / 100,
+                        }));
+                      }}
+                      className="h-7 text-xs font-mono bg-background"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label
+                      className="text-[11px] text-muted-foreground font-medium truncate"
+                      title={`Jami summa (${editingItem.currency || formData.currency || "UZS"})`}
+                    >
+                      Jami summa
+                    </Label>
+                    <MoneyInput
+                      thousandSeparator=" "
+                      decimalScale={2}
+                      value={editingItem.estimatedCost || 0}
+                      onValueChange={(values, info) => {
+                        if (info.source !== "event") return;
+                        setPriceTouched(true);
+                        setEditingItem((prev) => ({
+                          ...prev,
+                          estimatedCost: values.floatValue ?? 0,
+                        }));
+                      }}
+                      className="h-7 text-xs font-mono bg-background font-semibold"
+                    />
+                  </div>
+                </div>
+
+                {lastPrice && (
+                  <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
+                    <History className="size-3.5 shrink-0" />
+                    <span className="truncate" title={`${lastPrice.supplierName} · ${lastPrice.orderNo} · ${lastPrice.orderDate}`}>
+                      Oxirgi narx:{" "}
+                      <span className="font-mono text-foreground">
+                        {lastPrice.unitPrice.toLocaleString("uz-UZ")} {lastPrice.currency}
+                      </span>{" "}
+                      · {lastPrice.supplierName} · {lastPrice.orderNo} · {lastPrice.orderDate}
+                    </span>
+                    {Math.abs(
+                      lastPrice.unitPrice -
+                        (editingItem.estimatedCost || 0) / Math.max(1, editingItem.quantity || 1)
+                    ) >= 0.01 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPriceTouched(false);
+                          setEditingItem((prev) => ({
+                            ...prev,
+                            estimatedCost:
+                              Math.round(lastPrice.unitPrice * Math.max(1, prev?.quantity || 1) * 100) / 100,
+                          }));
+                        }}
+                        className="shrink-0 h-6 px-2 rounded border border-border bg-card hover:bg-muted text-foreground font-medium"
+                      >
+                        Qo&apos;llash
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Procurement link */}
+                <div className="flex items-center gap-2 h-7 px-2 rounded border border-border bg-muted/30 text-[11px] min-w-0">
+                  {editingItem.purchaseOrderNo ? (
+                    <>
+                      <CheckCircle2 className="size-3.5 text-emerald-500 shrink-0" />
+                      <span className="truncate flex-1 min-w-0">
+                        <span className="font-mono font-medium text-foreground">{editingItem.purchaseOrderNo}</span>
+                        <span className="text-muted-foreground"> · {editingItem.supplierName || "Ta'minotchi"}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="shrink-0 flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
+                        onClick={() => handleOpenSupplierOrders(editingItem.supplierId, editingItem.supplierName)}
+                      >
+                        <ExternalLink className="size-3" />
+                        <span>Ta&apos;minotchi</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Stamp className="size-3.5 text-muted-foreground shrink-0" />
+                      <span className="truncate flex-1 min-w-0 text-muted-foreground">Xarid reestr orqali</span>
+                      <button
+                        type="button"
+                        className="shrink-0 flex items-center gap-1 text-primary font-medium hover:underline"
+                        onClick={() => {
+                          setIsAddEditOpen(false);
+                          handleOpenToolingRegistry();
+                        }}
+                      >
+                        <ExternalLink className="size-3" />
+                        <span>Reestrda ochish</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {itemOrders.length > 0 && (
                   <div className="rounded border border-border divide-y divide-border">
                     {itemOrders.map((o) => (
                       <div key={o.orderNo} className="h-7 px-2 flex items-center gap-2 text-xs">
@@ -2117,52 +1873,190 @@ export function PrepressToolingTab({
                       </div>
                     ))}
                   </div>
+                )}
+              </section>
+
+              {/* Ombor va fayllar */}
+              <section className="space-y-2 py-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Ombor va fayllar</div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-muted-foreground font-medium">Joylashuv</Label>
+                  <div className="relative">
+                    <MapPin className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                    <Input
+                      value={editingItem.location || ""}
+                      onChange={(e) => setEditingItem((prev) => ({ ...prev, location: e.target.value }))}
+                      placeholder="SHELF-A1"
+                      className="h-7 pl-7 text-xs font-mono bg-background"
+                    />
+                  </div>
                 </div>
-              )}
 
-              {/* Cost phase: sample vs production run */}
-              <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground font-medium">Bosqich</Label>
-                <Select
-                  value={editingItem.phase || "production"}
-                  onValueChange={(val: any) => setEditingItem((prev) => ({ ...prev, phase: val }))}
-                >
-                  <SelectTrigger className="h-8 text-xs bg-background">
-                    <SelectValue>
-                      {(val) => (val === "sample" ? "Namuna" : "Ishlab chiqarish")}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="production" className="text-xs">Ishlab chiqarish</SelectItem>
-                    <SelectItem value="sample" className="text-xs">Namuna</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {/* Photo */}
+                  <div className="h-14 px-2 flex items-center gap-2 rounded-md border border-border bg-muted/20 min-w-0">
+                    {editingItem.imageUrl ? (
+                      <img
+                        src={editingItem.imageUrl}
+                        alt="Jihoz fotosurati"
+                        className="h-10 w-12 object-cover rounded border border-border bg-background cursor-pointer hover:opacity-90 shrink-0"
+                        onClick={() => setActivePreviewImage(editingItem.imageUrl!)}
+                        title="Kattalashtirib ko'rish"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => imageFileInputRef.current?.click()}
+                        className="h-10 w-12 shrink-0 rounded border border-dashed border-border flex items-center justify-center text-muted-foreground hover:bg-muted"
+                        title="Fotosurat yuklash"
+                      >
+                        <ImageIcon className="size-4" />
+                      </button>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-medium text-foreground">Fotosurat</div>
+                      <div className="text-[10px] text-muted-foreground truncate">
+                        {editingItem.imageUrl ? "Yuklangan" : "JPG, PNG, WEBP"}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="h-6 w-6 shrink-0 text-muted-foreground"
+                      onClick={() => imageFileInputRef.current?.click()}
+                      title={editingItem.imageUrl ? "Almashtirish" : "Yuklash"}
+                    >
+                      <Upload className="size-3.5" />
+                    </Button>
+                    {editingItem.imageUrl && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        className="h-6 w-6 shrink-0 text-destructive"
+                        onClick={() => setEditingItem((prev) => ({ ...prev, imageUrl: undefined }))}
+                        title="Rasmni o'chirish"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
+                    <input
+                      ref={imageFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleImageUpload}
+                    />
+                  </div>
 
-              {/* Remake Party (if remake) */}
-              {editingItem.isRemake && (
-                <div className="space-y-1.5 p-2 rounded bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900">
-                  <Label className="text-[11px] font-medium text-rose-800 dark:text-rose-200">
-                    Brak / Qayta chiqarish sababi va aybdor tomon
-                  </Label>
-                  <Select
-                    value={editingItem.faultParty || "prepress"}
-                    onValueChange={(val: any) => setEditingItem((prev) => ({ ...prev, faultParty: val }))}
+                  {/* CAD / Dieline */}
+                  <div
+                    className={cn(
+                      "h-14 px-2 flex items-center gap-2 rounded-md border min-w-0",
+                      fileError && !editingItem.fileUrl
+                        ? "border-destructive/80 bg-destructive/5"
+                        : "border-border bg-muted/20"
+                    )}
                   >
-                    <SelectTrigger className="h-8 text-xs bg-background">
-                      <SelectValue>
-                        {(val) => FAULT_PARTY_CONFIG[val] || val}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="prepress" className="text-xs">Prepress xatosi (Dizayn/Spusk)</SelectItem>
-                      <SelectItem value="production" className="text-xs">Ishlab chiqarish (Sexdagi brak)</SelectItem>
-                      <SelectItem value="client" className="text-xs">Mijoz o&apos;zgartirishi</SelectItem>
-                      <SelectItem value="supplier" className="text-xs">Ta&apos;minotchi / Pudratchi defekti</SelectItem>
-                    </SelectContent>
-                  </Select>
+                    <button
+                      type="button"
+                      onClick={() => cadFileInputRef.current?.click()}
+                      className={cn(
+                        "h-10 w-12 shrink-0 rounded border flex items-center justify-center",
+                        editingItem.fileUrl
+                          ? "border-border bg-background text-purple-500"
+                          : fileError
+                          ? "border-dashed border-destructive text-destructive"
+                          : "border-dashed border-border text-muted-foreground hover:bg-muted"
+                      )}
+                      title={editingItem.fileUrl ? "Almashtirish" : "CAD / PDF biriktirish"}
+                    >
+                      <FileText className="size-4" />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={cn(
+                          "text-[11px] font-medium",
+                          fileError && !editingItem.fileUrl ? "text-destructive" : "text-foreground"
+                        )}
+                      >
+                        Chizma
+                      </div>
+                      <div
+                        className={cn(
+                          "text-[10px] truncate",
+                          editingItem.fileUrl ? "font-mono text-foreground" : "text-muted-foreground"
+                        )}
+                        title={editingItem.fileName || undefined}
+                      >
+                        {editingItem.fileUrl
+                          ? editingItem.fileName || "dieline.pdf"
+                          : fileError
+                          ? "Fayl biriktirish shart"
+                          : "PDF, DXF, CF2, AI, EPS"}
+                      </div>
+                    </div>
+                    {editingItem.fileUrl && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        className="h-6 w-6 shrink-0 text-muted-foreground"
+                        onClick={() => {
+                          const a = document.createElement("a");
+                          a.href = editingItem.fileUrl!;
+                          a.download = editingItem.fileName || "dieline_drawing.pdf";
+                          a.click();
+                        }}
+                        title="Yuklab olish"
+                      >
+                        <Download className="size-3.5" />
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="h-6 w-6 shrink-0 text-muted-foreground"
+                      onClick={() => cadFileInputRef.current?.click()}
+                      title={editingItem.fileUrl ? "Almashtirish" : "Yuklash"}
+                    >
+                      <Upload className="size-3.5" />
+                    </Button>
+                    {editingItem.fileUrl && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        className="h-6 w-6 shrink-0 text-destructive"
+                        onClick={() => setEditingItem((prev) => ({ ...prev, fileUrl: undefined, fileName: undefined }))}
+                        title="Faylni o'chirish"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
+                    <input
+                      ref={cadFileInputRef}
+                      type="file"
+                      accept=".pdf,.dxf,.cf2,.ai,.eps,.svg"
+                      className="hidden"
+                      onChange={handleCadFileUpload}
+                    />
+                  </div>
                 </div>
-              )}
+              </section>
+
+              {/* Izoh */}
+              <section className="space-y-1 pt-3">
+                <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Izoh</Label>
+                <Textarea
+                  value={editingItem.notes || ""}
+                  onChange={(e) => setEditingItem((prev) => ({ ...prev, notes: e.target.value }))}
+                  placeholder="Operator yoki pudratchiga talablar"
+                  className="min-h-14 h-14 text-xs bg-background resize-none"
+                />
+              </section>
             </div>
           )}
 

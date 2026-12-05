@@ -1,5 +1,12 @@
 // Ish buyrug'i uchun boshlang'ich jihoz (qolip/klishe) ro'yxati. "use client" siz: server ham ishlatadi.
-import type { ToolingSide, WorkOrderFormData, WorkOrderToolingItem } from "./types";
+import type { SupplierOrderToolingSpec } from "@/db/schema/crm";
+import {
+  orderSideInks,
+  type ToolingCategory,
+  type ToolingSide,
+  type WorkOrderFormData,
+  type WorkOrderToolingItem,
+} from "./types";
 
 /** Delivery cost that counts toward the item's landed cost (zero when it is included in the price). */
 export function toolingDeliveryCost(item: Pick<WorkOrderToolingItem, "deliveryMethod" | "deliveryCost">): number {
@@ -33,6 +40,192 @@ export interface ToolingOrderLink {
 }
 
 const SIDE_NAME: Record<ToolingSide, string> = { front: "Oldi", back: "Orqa", set: "Komplekt" };
+
+const KIND_NAME: Record<ToolingCategory, string> = {
+  ctp_plates: "CTP",
+  die_cutting: "Shtamp",
+  foil_cliche: "Folga klishe",
+  emboss_cliche: "Kongrev klishe",
+  varnish_plate: "Lak trafareti",
+  flexo_polymer: "Flexo klishe",
+};
+
+/** Plates and polymers are made per print side; other tooling is one piece. */
+export const isSidedTooling = (category?: ToolingCategory) =>
+  category === "ctp_plates" || category === "flexo_polymer";
+
+/** What item names start with: the saved order number, else the product name of a draft. */
+export function toolingOrderLabel(docNo: string | undefined, product: string | undefined): string {
+  const isDraft = !docNo || docNo.startsWith("draft-") || docNo.startsWith("temp-");
+  return (isDraft ? product : docNo)?.trim() || "";
+}
+
+type AutoItem = Pick<WorkOrderToolingItem, "category" | "side" | "phase" | "isRemake">;
+
+/** Item name built from its kind, side and phase, e.g. "WOOF-26-0013 CTP Oldi Namuna". */
+export function toolingAutoName(item: AutoItem, label: string): string {
+  return [
+    label,
+    KIND_NAME[item.category] || "",
+    isSidedTooling(item.category) && item.side ? SIDE_NAME[item.side] : "",
+    item.phase === "sample" ? "Namuna" : "",
+    item.isRemake ? "qayta" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+type SpecForm = Partial<
+  Pick<
+    WorkOrderFormData,
+    | "department"
+    | "width"
+    | "height"
+    | "dimensionUnit"
+    | "shapeType"
+    | "pressSheetW"
+    | "pressSheetH"
+    | "colorsConfig"
+    | "frontColors"
+    | "backColors"
+    | "spotColorItems"
+    | "flexoWebWidth"
+    | "flexoCylinderTeeth"
+    | "flexoPlateThickness"
+    | "flexoColors"
+    | "flexoLanes"
+    | "termoCornerRadius"
+    | "termoDieRows"
+  >
+>;
+
+const positiveNum = (v: unknown): number | null => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** Product size in mm (orders may keep it in cm). */
+function productSizeMm(f: SpecForm): { w: number | null; h: number | null } {
+  const k = (f.dimensionUnit || "mm").toLowerCase() === "cm" ? 10 : 1;
+  const w = positiveNum(f.width);
+  const h = positiveNum(f.height);
+  return { w: w ? w * k : null, h: h ? h * k : null };
+}
+
+/** Inks on the front and back: ticked channels and Pantones, else the "4+0" formula. */
+function orderInks(f: SpecForm): { front: number; back: number } {
+  let front = orderSideInks("front", f.frontColors, f.spotColorItems);
+  let back = orderSideInks("back", f.backColors, f.spotColorItems);
+  const legacy = (f.colorsConfig || "").match(/(\d+)\s*\+\s*(\d+)/);
+  if (front + back === 0 && legacy) {
+    front = Number(legacy[1]);
+    back = Number(legacy[2]);
+  }
+  return { front, back };
+}
+
+const fmt = (n: number) => String(Math.round(n * 10) / 10);
+
+/** Die / cliche kind and sizes from the order, for the supplier order; undefined for plates. */
+export function toolingAutoDieSpec(
+  item: Pick<WorkOrderToolingItem, "category">,
+  f: SpecForm
+): SupplierOrderToolingSpec | undefined {
+  if (item.category === "foil_cliche") return { dieType: "hot_stamp" };
+  if (item.category === "emboss_cliche") return { dieType: "embossing" };
+  if (item.category !== "die_cutting") return undefined;
+  const { w, h } = productSizeMm(f);
+  const radius = positiveNum(f.termoCornerRadius);
+  const rotary = f.department === "Flexo";
+  const shape: SupplierOrderToolingSpec["shape"] =
+    radius ? "rounded_rect" : f.shapeType === "circle" || f.shapeType === "oval" ? f.shapeType : f.shapeType === "rectangle" || !f.shapeType ? "rectangle" : "custom";
+  return {
+    dieType: rotary ? "rotary_magnetic" : "flatbed",
+    shape,
+    widthMm: w,
+    heightMm: h,
+    cornerRadiusMm: radius,
+    acrossCount: positiveNum(f.flexoLanes),
+    aroundCount: positiveNum(f.termoDieRows),
+    cylinderTeeth: rotary ? positiveNum(f.flexoCylinderTeeth) : null,
+  };
+}
+
+/** One-line spec from the order: format, inks, die size and count, material. */
+export function toolingAutoSpec(item: Pick<WorkOrderToolingItem, "category" | "side">, f: SpecForm): string {
+  const { front, back } = orderInks(f);
+  const sideInks =
+    item.side === "front" ? front : item.side === "back" ? back : null;
+  const inksText =
+    sideInks !== null
+      ? sideInks > 0 ? `${sideInks} rang` : ""
+      : front + back > 0 ? `${front}+${back}` : "";
+  const sheet =
+    positiveNum(f.pressSheetW) && positiveNum(f.pressSheetH) ? `${f.pressSheetW}×${f.pressSheetH} mm` : "";
+  const parts: string[] = [];
+  switch (item.category) {
+    case "ctp_plates":
+      parts.push(sheet, inksText);
+      break;
+    case "flexo_polymer": {
+      const web = positiveNum(f.flexoWebWidth) || productSizeMm(f).w;
+      const thick = positiveNum(f.flexoPlateThickness);
+      const teeth = positiveNum(f.flexoCylinderTeeth);
+      const inks = positiveNum(f.flexoColors);
+      parts.push(
+        web ? `eni ${fmt(web)} mm` : "",
+        thick ? `${thick} mm` : "",
+        inks ? `${inks} rang` : inksText,
+        teeth ? `Z${teeth}` : ""
+      );
+      break;
+    }
+    case "die_cutting": {
+      const d = toolingAutoDieSpec(item, f)!;
+      parts.push(
+        d.dieType === "rotary_magnetic" ? "Magnit val" : "Tekis shtamp",
+        d.widthMm && d.heightMm ? `${fmt(d.widthMm)}×${fmt(d.heightMm)} mm` : "",
+        d.cornerRadiusMm ? `R${fmt(d.cornerRadiusMm)}` : "",
+        d.acrossCount && d.aroundCount ? `${d.acrossCount}×${d.aroundCount} dona` : "",
+        d.cylinderTeeth ? `Z${d.cylinderTeeth}` : "",
+        d.dieType === "flatbed" ? "pichoq 23.8 mm" : ""
+      );
+      break;
+    }
+    case "foil_cliche":
+      parts.push("Latun 3 mm", "termo-folga");
+      break;
+    case "emboss_cliche":
+      parts.push("Magniy 4 mm");
+      break;
+    case "varnish_plate":
+      parts.push(sheet);
+      break;
+  }
+  return parts.filter(Boolean).join(" · ");
+}
+
+/**
+ * The item after its kind, side or phase changed. The name and spec follow the new values
+ * while they still read as built for the old ones; text the user wrote is kept.
+ */
+export function withToolingAutoText<T extends Partial<WorkOrderToolingItem>>(
+  prev: T,
+  patch: Partial<WorkOrderToolingItem>,
+  label: string,
+  f: SpecForm
+): T {
+  const next = { ...prev, ...patch } as T;
+  if (!next.category) return next;
+  if (patch.category && !isSidedTooling(patch.category)) next.side = undefined;
+  const was = { ...prev, category: prev.category || next.category } as AutoItem;
+  const nowItem = next as AutoItem;
+  const name = (prev.name || "").trim();
+  if (!name || name === toolingAutoName(was, label)) next.name = toolingAutoName(nowItem, label);
+  const spec = (prev.specDetails || "").trim();
+  if (!spec || spec === toolingAutoSpec(was, f)) next.specDetails = toolingAutoSpec(nowItem, f);
+  return next;
+}
 
 /** Plate sets a montaj needs: one per printed side, or one shared set. */
 export interface MontajCtpSide {

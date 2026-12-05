@@ -10,6 +10,7 @@ export {
   migrateLegacyWorkOrderNo,
 } from "./utils/workOrderNumbering";
 import type { WorkOrderDepartment } from "./utils/workOrderNumbering";
+import type { SupplierOrderToolingSpec } from "@/db/schema/crm";
 import type { CutPlanSnapshot, ParentCutSnapshot } from "./tabs/layout-calc/cutPlan";
 import type { FrozenCostRates } from "./utils/operationCost";
 import type { ProductionQueueStage, ProductionReadinessChecks } from "@/store/workspaceStore";
@@ -162,7 +163,7 @@ export function kashirovkaPlatesPerForm(
 }
 
 /** Inks on one side of the order: ticked CMYK channels plus Pantone colours on that side. */
-function orderSideInks(
+export function orderSideInks(
   side: "front" | "back",
   process: { c: boolean; m: boolean; y: boolean; k: boolean } | undefined,
   spots: { side: "front" | "back" | "both" }[] | undefined
@@ -878,6 +879,8 @@ export interface WorkOrderToolingItem {
   side?: ToolingSide;
   name: string;
   specDetails: string;
+  /** Die / cliche kind and sizes taken from the order, handed to the supplier order */
+  toolingSpec?: SupplierOrderToolingSpec;
   quantity: number;
   unit: string;
   supplierId?: string;
