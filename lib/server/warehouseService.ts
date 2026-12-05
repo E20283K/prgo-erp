@@ -28,6 +28,7 @@ import { DEFAULT_WAREHOUSE_NAME, getCompanyWarehouse, getCompanyWarehouseName } 
 import { SHOP_COUNT_TOLERANCE, isShopLocation, varianceRatio } from "@/lib/shopFloor";
 import { normalizeFormat, piecesPerSheet } from "@/lib/paperWeight";
 import { isReadyBox, mergeWarehouseBoxStates } from "@/lib/workOrderBoxes";
+import { attachBlockReason, isPostingManifestStatus, missingDispatchFields } from "@/lib/dispatchManifestRules";
 import { upsertDeliveryAct, cancelDeliveryAct, getCompanyVatRate } from "./financeService";
 import { applySalePostedEffects, reverseSalePostedEffects } from "./tradingService";
 import { getCompanyIdByCode as resolveCompanyId, resolveClient, unknownClientMessage } from "./crmService";
@@ -3406,6 +3407,124 @@ function normalizeManifestStatus(raw: unknown): ManifestStatus {
     : "Draft";
 }
 
+/** Reys yozuvi va chiqim bog'lanishlari: tashqi tranzaksiya ichida ishlaydi */
+export async function saveDispatchManifestTx(
+  tx: DbExec,
+  manifestValues: typeof warehouseDispatchManifests.$inferInsert & { manifestNumber: string; status: ManifestStatus },
+  shipmentIds: string[],
+  companyCode: string,
+  ctx: ShipmentTxContext
+) {
+  const { companyId, manifestNumber } = manifestValues;
+  const cascadeStatus: ShipmentStatus | undefined = isPostingManifestStatus(manifestValues.status)
+    ? (manifestValues.status as ShipmentStatus)
+    : undefined;
+
+  if (cascadeStatus) {
+    const missing = missingDispatchFields(manifestValues);
+    if (missing.length > 0) {
+      throw new ShipmentError(`Reysni jo'natish uchun to'ldiring: ${missing.join(", ")}.`);
+    }
+  }
+
+  const [record] = await tx
+    .insert(warehouseDispatchManifests)
+    .values(manifestValues)
+    .onConflictDoUpdate({
+      target: [warehouseDispatchManifests.companyId, warehouseDispatchManifests.manifestNumber],
+      set: manifestValues,
+    })
+    .returning();
+
+  const carrierSummary = [
+    manifestValues.vehicleModel || "Reys transporti",
+    manifestValues.vehiclePlate ? `(${manifestValues.vehiclePlate})` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const problems: string[] = [];
+  for (const shpId of shipmentIds) {
+    // Chiqim raqami kompaniyalar o'rtasida takrorlanadi — doim reys kompaniyasi bilan cheklaymiz.
+    const targetShp = await tx.query.warehouseShipments.findFirst({
+      where: and(
+        eq(warehouseShipments.companyId, companyId),
+        UUID_RE.test(shpId)
+          ? or(eq(warehouseShipments.id, shpId), eq(warehouseShipments.shipmentNumber, shpId))
+          : eq(warehouseShipments.shipmentNumber, shpId)
+      ),
+    });
+    if (!targetShp) continue;
+
+    if (targetShp.manifestId !== record.id) {
+      const blocked = attachBlockReason(targetShp);
+      if (blocked) {
+        problems.push(`${targetShp.shipmentNumber}: ${blocked}`);
+        continue;
+      }
+    }
+
+    if (cascadeStatus && targetShp.status !== cascadeStatus) {
+      try {
+        await upsertWarehouseShipmentTx(
+          tx,
+          {
+            companyId: targetShp.companyId,
+            shipmentNumber: targetShp.shipmentNumber,
+            manifestId: record.id,
+            carrier: carrierSummary,
+            driverName: manifestValues.driverName || targetShp.driverName,
+            trackingNo: manifestNumber,
+            status: cascadeStatus,
+            // items berilmaydi — dvigatel bazadagi qatorlardan foydalanadi
+          },
+          companyCode,
+          ctx
+        );
+      } catch (e) {
+        // Faqat biznes xatolarini yig'amiz; SQL xatosi tranzaksiyani buzadi — darhol chiqamiz
+        if (e instanceof ShipmentError) {
+          problems.push(`${targetShp.shipmentNumber}: ${e.message}`);
+          continue;
+        }
+        throw e;
+      }
+    } else {
+      await tx
+        .update(warehouseShipments)
+        .set({
+          manifestId: record.id,
+          carrier: carrierSummary,
+          driverName: manifestValues.driverName || null,
+          trackingNo: manifestNumber,
+          updatedAt: new Date(),
+        })
+        .where(eq(warehouseShipments.id, targetShp.id));
+    }
+  }
+  if (problems.length > 0) {
+    throw new ShipmentError(
+      `Reysni ${cascadeStatus ? "jo'natib" : "saqlab"} bo'lmaydi. ${problems.join(" | ")}`,
+      409
+    );
+  }
+
+  // Reysdan olib tashlangan chiqimlarni bo'shatish
+  const allLinked = await tx.query.warehouseShipments.findMany({
+    where: eq(warehouseShipments.manifestId, record.id),
+  });
+  for (const linked of allLinked) {
+    const stillSelected = shipmentIds.some((id) => id === linked.id || id === linked.shipmentNumber);
+    if (!stillSelected) {
+      await tx
+        .update(warehouseShipments)
+        .set({ manifestId: null, trackingNo: null, updatedAt: new Date() })
+        .where(eq(warehouseShipments.id, linked.id));
+    }
+  }
+  return record;
+}
+
 export async function upsertDispatchManifest(payload: any, companyCode: string = "ALL", actor?: ShipmentActor | null) {
   let companyId = payload.companyId;
   if (!companyId && Array.isArray(payload.shipmentIds) && payload.shipmentIds.length > 0) {
@@ -3465,96 +3584,10 @@ export async function upsertDispatchManifest(payload: any, companyCode: string =
   // Biror chiqimda qoldiq yoki validatsiya xatosi bo'lsa, reys ham, boshqa chiqimlar ham o'zgarmaydi.
   const ctx: ShipmentTxContext = { afterCommit: [], actor };
   const shipmentIds: string[] = Array.isArray(payload.shipmentIds) ? payload.shipmentIds.map(String) : [];
-  const cascadeStatus: ShipmentStatus | undefined =
-    manifestValues.status === "Dispatched" ? "Dispatched" : manifestValues.status === "Delivered" ? "Delivered" : undefined;
 
-  const manifestRecord = await db.transaction(async (tx) => {
-    const [record] = await tx
-      .insert(warehouseDispatchManifests)
-      .values(manifestValues)
-      .onConflictDoUpdate({
-        target: [warehouseDispatchManifests.companyId, warehouseDispatchManifests.manifestNumber],
-        set: manifestValues,
-      })
-      .returning();
-
-    const carrierSummary = [
-      manifestValues.vehicleModel || "Reys transporti",
-      manifestValues.vehiclePlate ? `(${manifestValues.vehiclePlate})` : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-    const problems: string[] = [];
-    for (const shpId of shipmentIds) {
-      // Chiqim raqami kompaniyalar o'rtasida takrorlanadi — doim reys kompaniyasi bilan cheklaymiz.
-      const targetShp = await tx.query.warehouseShipments.findFirst({
-        where: and(
-          eq(warehouseShipments.companyId, companyId),
-          UUID_RE.test(shpId)
-            ? or(eq(warehouseShipments.id, shpId), eq(warehouseShipments.shipmentNumber, shpId))
-            : eq(warehouseShipments.shipmentNumber, shpId)
-        ),
-      });
-      if (!targetShp) continue;
-
-      if (cascadeStatus && targetShp.status !== cascadeStatus) {
-        try {
-          await upsertWarehouseShipmentTx(
-            tx,
-            {
-              companyId: targetShp.companyId,
-              shipmentNumber: targetShp.shipmentNumber,
-              manifestId: record.id,
-              carrier: carrierSummary,
-              driverName: manifestValues.driverName || targetShp.driverName,
-              trackingNo: manifestNumber,
-              status: cascadeStatus,
-              // items berilmaydi — dvigatel bazadagi qatorlardan foydalanadi
-            },
-            companyCode,
-            ctx
-          );
-        } catch (e) {
-          // Faqat biznes xatolarini yig'amiz; SQL xatosi tranzaksiyani buzadi — darhol chiqamiz
-          if (e instanceof ShipmentError) {
-            problems.push(`${targetShp.shipmentNumber}: ${e.message}`);
-            continue;
-          }
-          throw e;
-        }
-      } else {
-        await tx
-          .update(warehouseShipments)
-          .set({
-            manifestId: record.id,
-            carrier: carrierSummary,
-            driverName: manifestValues.driverName || null,
-            trackingNo: manifestNumber,
-            updatedAt: new Date(),
-          })
-          .where(eq(warehouseShipments.id, targetShp.id));
-      }
-    }
-    if (problems.length > 0) {
-      throw new ShipmentError(`Reysni jo'natib bo'lmaydi. ${problems.join(" | ")}`, 409);
-    }
-
-    // Reysdan olib tashlangan chiqimlarni bo'shatish
-    const allLinked = await tx.query.warehouseShipments.findMany({
-      where: eq(warehouseShipments.manifestId, record.id),
-    });
-    for (const linked of allLinked) {
-      const stillSelected = shipmentIds.some((id) => id === linked.id || id === linked.shipmentNumber);
-      if (!stillSelected) {
-        await tx
-          .update(warehouseShipments)
-          .set({ manifestId: null, trackingNo: null, updatedAt: new Date() })
-          .where(eq(warehouseShipments.id, linked.id));
-      }
-    }
-    return record;
-  });
+  const manifestRecord = await db.transaction((tx) =>
+    saveDispatchManifestTx(tx, manifestValues, shipmentIds, companyCode, ctx)
+  );
   await runAfterCommit(ctx);
 
 

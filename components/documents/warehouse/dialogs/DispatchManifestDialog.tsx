@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -8,6 +8,16 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -35,9 +45,14 @@ import {
   User,
   CheckCircle2,
   Send,
+  Plus,
 } from "lucide-react";
-import { useWorkspaceStore } from "@/store/workspaceStore";
+import { CarrierDialog, type CarrierProfile } from "./CarrierDialog";
+import { DispatchRouteSheetDialog } from "./DispatchRouteSheetDialog";
+import type { DispatchManifestSheet } from "../DispatchManifestPDF";
+import { useWorkspaceStore, type WarehouseShipmentRecord } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
+import { attachBlockReason, isPostingManifestStatus, missingDispatchFields } from "@/lib/dispatchManifestRules";
 
 interface DispatchManifestDialogProps {
   open: boolean;
@@ -46,6 +61,9 @@ interface DispatchManifestDialogProps {
   initialShipmentIds?: string[];
   manifest?: any | null;
 }
+
+/** Mahalliy sana (YYYY-MM-DD): toISOString() UTC bo'yicha kechagi kunni berishi mumkin */
+const todayIso = () => new Date().toLocaleDateString("sv-SE");
 
 export function DispatchManifestDialog({
   open,
@@ -57,25 +75,34 @@ export function DispatchManifestDialog({
   const {
     warehouseShipments = [],
     upsertDispatchManifestAsync,
-    dispatchManifests = [],
     carriersList = [],
+    loadCarriers,
+    upsertCarrierAsync,
+    companiesList = [],
+    loadCompanies,
     addNotification,
     activeCompanyId,
   } = useWorkspaceStore(
-    useShallow((s) => ({ warehouseShipments: s.warehouseShipments, upsertDispatchManifestAsync: s.upsertDispatchManifestAsync, dispatchManifests: s.dispatchManifests, carriersList: s.carriersList, addNotification: s.addNotification, activeCompanyId: s.activeCompanyId }))
+    useShallow((s) => ({ warehouseShipments: s.warehouseShipments, upsertDispatchManifestAsync: s.upsertDispatchManifestAsync, carriersList: s.carriersList, loadCarriers: s.loadCarriers, upsertCarrierAsync: s.upsertCarrierAsync, companiesList: s.companiesList, loadCompanies: s.loadCompanies, addNotification: s.addNotification, activeCompanyId: s.activeCompanyId }))
   );
 
   const [selectedShipmentIds, setSelectedShipmentIds] = useState<string[]>([]);
-  const [vehiclePlate, setVehiclePlate] = useState("01 A 772 BB");
-  const [vehicleModel, setVehicleModel] = useState("ISUZU Furgon 3.5t");
-  const [driverName, setDriverName] = useState("Rustam Ismoilov");
-  const [driverPhone, setDriverPhone] = useState("+998 90 123-45-67");
-  const [destinationRoute, setDestinationRoute] = useState("Toshkent shahri bo'ylab yetkazish");
-  const [departureTime, setDepartureTime] = useState("14:30");
+  const [vehiclePlate, setVehiclePlate] = useState("");
+  const [vehicleModel, setVehicleModel] = useState("");
+  const [driverName, setDriverName] = useState("");
+  const [driverPhone, setDriverPhone] = useState("");
+  const [destinationRoute, setDestinationRoute] = useState("");
+  const [departureTime, setDepartureTime] = useState("");
+  const [packagesInput, setPackagesInput] = useState("");
+  const [weightInput, setWeightInput] = useState("");
   const [status, setStatus] = useState<string>("Loading");
   const [notes, setNotes] = useState("");
-  const [isPrintPreview, setIsPrintPreview] = useState(false);
+  const [routeSheet, setRouteSheet] = useState<DispatchManifestSheet | null>(null);
+  const [newCarrier, setNewCarrier] = useState<Partial<CarrierProfile> | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showRequired, setShowRequired] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<string | null>(null);
+  const seededSelectionRef = useRef("");
 
   // Chiqim raqami (SHP-26-0001) kompaniyalar o'rtasida takrorlanadi — tanlov faqat bazadagi UUID bo'yicha.
   const keyOf = (s: any): string => s.dbId || s.id;
@@ -95,40 +122,70 @@ export function DispatchManifestDialog({
     return out;
   };
 
+  const isLinkedHere = (s: WarehouseShipmentRecord): boolean =>
+    Boolean(manifest) && (s.manifestId === manifest.dbId || s.manifestId === manifest.id);
+  const isSelectable = (s: WarehouseShipmentRecord): boolean => isLinkedHere(s) || !attachBlockReason(s);
+
+  // Har bir ochilish alohida sessiya: forma faqat sessiya almashganda to'ldiriladi,
+  // store qayta yuklanishi kiritilayotgan qiymatlarni o'chirmaydi.
+  const sessionKey = open
+    ? [manifest?.dbId || manifest?.id || "new", initialShipmentId || "", (initialShipmentIds || []).join(",")].join("|")
+    : "";
+
   useEffect(() => {
-    if (!open) return;
-    setIsPrintPreview(false);
+    if (!sessionKey) return;
+    loadCarriers();
+    if (companiesList.length === 0) loadCompanies();
+    setRouteSheet(null);
+    setNewCarrier(null);
+    setShowRequired(false);
+    setPendingStatus(null);
+    setVehiclePlate(manifest?.vehiclePlate || "");
+    setVehicleModel(manifest?.vehicleModel || "");
+    setDriverName(manifest?.driverName || "");
+    setDriverPhone(manifest?.driverPhone || "");
+    setDestinationRoute(manifest?.destinationRoute || "");
+    setDepartureTime(manifest?.departureTime || "");
+    setPackagesInput(Number(manifest?.totalPackages) > 0 ? String(Number(manifest.totalPackages)) : "");
+    setWeightInput(Number(manifest?.totalWeightKg) > 0 ? String(Number(manifest.totalWeightKg)) : "");
+    setStatus(manifest?.status || "Loading");
+    setNotes(manifest?.notes || "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionKey]);
+
+  useEffect(() => {
+    if (!sessionKey) {
+      seededSelectionRef.current = "";
+      return;
+    }
+    if (seededSelectionRef.current === sessionKey) return;
+    setSelectedShipmentIds([]);
+    if (warehouseShipments.length === 0) return;
+    seededSelectionRef.current = sessionKey;
 
     if (manifest) {
-      setVehiclePlate(manifest.vehiclePlate || "01 A 772 BB");
-      setVehicleModel(manifest.vehicleModel || "ISUZU Furgon 3.5t");
-      setDriverName(manifest.driverName || "Rustam Ismoilov");
-      setDriverPhone(manifest.driverPhone || "+998 90 123-45-67");
-      setDestinationRoute(manifest.destinationRoute || "Toshkent shahri bo'ylab yetkazish");
-      setDepartureTime(manifest.departureTime || "14:30");
-      setStatus(manifest.status || "Loading");
-      setNotes(manifest.notes || "");
+      setSelectedShipmentIds(warehouseShipments.filter(isLinkedHere).map(keyOf));
+      return;
+    }
 
-      const linkedIds = warehouseShipments
-        .filter((s: any) => s.manifestId === manifest.dbId || s.manifestId === manifest.id)
-        .map(keyOf);
-      setSelectedShipmentIds(linkedIds);
-    } else {
-      setStatus("Loading");
-      if (initialShipmentIds && initialShipmentIds.length > 0) {
-        setSelectedShipmentIds(resolveKeys(initialShipmentIds));
-      } else if (initialShipmentId) {
-        setSelectedShipmentIds(resolveKeys([initialShipmentId]));
-      } else {
-        const readyOnes = warehouseShipments
-          .filter((s) => (s.status === "Packed" || s.status === "Draft" || s.status === "Reserved" || s.status === "Picking") && !s.manifestId)
-          .filter((s) => activeCompanyId === "ALL" || !activeCompanyId || s.companyId === activeCompanyId)
-          .map(keyOf);
-        setSelectedShipmentIds(readyOnes);
-      }
+    // Yangi reys: faqat foydalanuvchi o'zi tanlab kelgan chiqimlar belgilanadi
+    const requested = initialShipmentIds?.length ? initialShipmentIds : initialShipmentId ? [initialShipmentId] : [];
+    if (requested.length === 0) return;
+    const keys = resolveKeys(requested);
+    const found = warehouseShipments.filter((s) => keys.includes(keyOf(s)));
+    const eligible = found.filter(isSelectable);
+    const accepted = eligible.filter((s) => s.companyId === eligible[0]?.companyId);
+    setSelectedShipmentIds(accepted.map(keyOf));
+    const skipped = requested.length - accepted.length;
+    if (skipped > 0) {
+      addNotification({
+        title: "Yuk qo'shilmadi",
+        description: `${skipped} ta chiqim reysga mos emas: boshqa reysda, jo'natilgan, bekor qilingan yoki boshqa tashkilotniki.`,
+        severity: "warning",
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, manifest, initialShipmentId, initialShipmentIds, warehouseShipments]);
+  }, [sessionKey, warehouseShipments]);
 
   const selectedShipments = useMemo(() => {
     return warehouseShipments.filter((s) => selectedShipmentIds.includes(keyOf(s)));
@@ -140,38 +197,21 @@ export function DispatchManifestDialog({
 
   const candidateShipments = useMemo(() => {
     return warehouseShipments.filter(
-      (s) =>
-        (!scopeCompanyId || !s.companyId || s.companyId === scopeCompanyId) &&
-        (s.status !== "Delivered" ||
-          selectedShipmentIds.includes(keyOf(s)) ||
-          (manifest && (s.manifestId === manifest.dbId || s.manifestId === manifest.id)))
+      (s) => (!scopeCompanyId || !s.companyId || s.companyId === scopeCompanyId) && isSelectable(s)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [warehouseShipments, selectedShipmentIds, manifest, scopeCompanyId]);
+  }, [warehouseShipments, manifest, scopeCompanyId]);
 
-  const totalPackages = useMemo(() => {
-    return selectedShipments.reduce((sum, s) => {
-      if (s.packagesCount) return sum + Number(s.packagesCount);
-      const itemsCount = Array.isArray(s.items)
-        ? s.items.reduce((acc: number, item: any) => acc + (Number(item.packageCount) || 1), 0)
-        : 1;
-      return sum + itemsCount;
-    }, 0);
-  }, [selectedShipments]);
+  // Quti soni va brutto vazn chiqimda saqlanmaydi, shuning uchun reysda qo'lda kiritiladi
+  const totalPackages = Math.round(Number(packagesInput) || 0);
+  const totalWeightKg = Number(weightInput.replace(",", ".")) || 0;
+  const missingFields = missingDispatchFields({ vehiclePlate, driverName });
+  const plateInvalid = showRequired && !vehiclePlate.trim();
+  const driverInvalid = showRequired && !driverName.trim();
+  const toBePosted = selectedShipments.filter((s) => !["Dispatched", "In Transit", "Delivered"].includes(s.status));
 
-  const totalWeightKg = useMemo(() => {
-    return selectedShipments.reduce((sum, s) => {
-      if (s.grossWeightKg) return sum + Number(s.grossWeightKg);
-      return sum + 45;
-    }, 0);
-  }, [selectedShipments]);
-
-  const activeManifestNo = useMemo(() => {
-    if (manifest?.manifestNumber || manifest?.id) {
-      return manifest.manifestNumber || manifest.id;
-    }
-    return `MNF-26-${String((dispatchManifests?.length ?? 0) + 1).padStart(4, "0")}`;
-  }, [manifest, dispatchManifests]);
+  // Raqamni faqat server beradi
+  const manifestNumber: string | null = manifest ? manifest.manifestNumber || manifest.id : null;
 
   const handleToggleShipment = (id: string) => {
     setSelectedShipmentIds((prev) =>
@@ -179,21 +219,91 @@ export function DispatchManifestDialog({
     );
   };
 
+  // Bitta reys — bitta kompaniya, shuning uchun "barchasi" ham shu doirada
+  const selectAllCompanyId = scopeCompanyId || candidateShipments[0]?.companyId;
+  const selectAllKeys = candidateShipments.filter((s) => s.companyId === selectAllCompanyId).map(keyOf);
+  const allSelected = selectAllKeys.length > 0 && selectAllKeys.every((k) => selectedShipmentIds.includes(k));
+
   const handleSelectAll = () => {
-    if (selectedShipmentIds.length === candidateShipments.length) {
-      setSelectedShipmentIds([]);
-    } else {
-      setSelectedShipmentIds(candidateShipments.map(keyOf));
-    }
+    setSelectedShipmentIds(allSelected ? [] : selectAllKeys);
+  };
+
+  const activeCarriers = carriersList.filter((c) => c.isActive !== false);
+  const selectedCarrierId =
+    activeCarriers.find((c) => (c.vehicleNo || "") === vehiclePlate && (c.driverName || "") === driverName)?.id ?? null;
+
+  /** Tanlangan transport maydonlarni to'liq almashtiradi, oldingisidan qiymat qolmaydi */
+  const applyCarrier = (c: { name: string; vehicleModel?: string | null; vehicleNo?: string | null; driverName?: string | null; driverPhone?: string | null }) => {
+    setVehiclePlate(c.vehicleNo || "");
+    setVehicleModel(c.vehicleModel || c.name);
+    setDriverName(c.driverName || "");
+    setDriverPhone(c.driverPhone || "");
   };
 
   const handleCarrierPresetSelect = (carrierId: string) => {
-    const found = carriersList.find((c) => c.id === carrierId);
-    if (!found) return;
-    if (found.vehicleNo) setVehiclePlate(found.vehicleNo);
-    if (found.vehicleModel || found.name) setVehicleModel(found.vehicleModel || found.name);
-    if (found.driverName) setDriverName(found.driverName);
-    if (found.driverPhone) setDriverPhone(found.driverPhone);
+    const found = activeCarriers.find((c) => c.id === carrierId);
+    if (found) applyCarrier(found);
+  };
+
+  /** Qo'lda yozilgan qiymatlar yangi tashuvchiga ko'chiriladi; avtoparkdagisi tanlangan bo'lsa forma bo'sh ochiladi */
+  const openNewCarrier = () =>
+    setNewCarrier(
+      selectedCarrierId
+        ? { name: "", type: "fleet", vehicleModel: "", vehicleNo: "", driverName: "", driverPhone: "" }
+        : { name: "", type: "fleet", vehicleModel, vehicleNo: vehiclePlate, driverName, driverPhone }
+    );
+
+  const handleAddCarrier = async (profile: CarrierProfile) => {
+    const saved = await upsertCarrierAsync(
+      { ...profile, id: undefined, isActive: true },
+      activeCompanyId && activeCompanyId !== "ALL" ? activeCompanyId : scopeCompanyId
+    );
+    if (!saved) {
+      addNotification({ title: "Saqlashda xatolik", description: "Tashuvchi avtoparkka qo'shilmadi.", severity: "error" });
+      return;
+    }
+    applyCarrier(profile);
+  };
+
+  const openRouteSheet = () => {
+    const companyName: string = manifest?.companyName || selectedShipments[0]?.companyName || "";
+    setRouteSheet({
+      manifestNumber,
+      date: manifest?.date || todayIso(),
+      status,
+      company: companiesList.find((c) => c.id === scopeCompanyId || c.name === companyName) || null,
+      companyName,
+      vehicleModel,
+      vehiclePlate,
+      driverName,
+      driverPhone,
+      destinationRoute,
+      departureTime,
+      totalPackages,
+      totalWeightKg,
+      notes,
+      shipments: selectedShipments,
+    });
+  };
+
+  /** O'tkazadigan holatlar majburiy maydonlar va tasdiqdan keyin saqlanadi */
+  const requestSave = (overrideStatus?: string) => {
+    const finalStatus = overrideStatus || status || "Loading";
+    const changesStock = isPostingManifestStatus(finalStatus) && (finalStatus !== manifest?.status || toBePosted.length > 0);
+    if (isPostingManifestStatus(finalStatus) && missingFields.length > 0) {
+      setShowRequired(true);
+      addNotification({
+        title: "Maydonlar to'ldirilmagan",
+        description: `Reysni jo'natish uchun to'ldiring: ${missingFields.join(", ")}.`,
+        severity: "warning",
+      });
+      return;
+    }
+    if (changesStock && selectedShipmentIds.length > 0) {
+      setPendingStatus(finalStatus);
+      return;
+    }
+    handleSaveManifest(overrideStatus);
   };
 
   const handleSaveManifest = async (overrideStatus?: string) => {
@@ -205,13 +315,13 @@ export function DispatchManifestDialog({
       });
       return;
     }
+    const finalStatus = overrideStatus || status || "Loading";
     try {
       setIsSubmitting(true);
-      const finalStatus = overrideStatus || status || "Loading";
       const manifestPayload = {
         id: manifest?.dbId || manifest?.id,
         manifestNumber: manifest ? (manifest.manifestNumber || manifest.id) : "",
-        date: manifest?.date || new Date().toISOString().split("T")[0],
+        date: manifest?.date || todayIso(),
         vehiclePlate,
         vehicleModel,
         driverName,
@@ -230,7 +340,7 @@ export function DispatchManifestDialog({
       const res = await upsertDispatchManifestAsync(manifestPayload);
       const isSuccess = typeof res === "boolean" ? res : Boolean(res?.success);
       if (isSuccess) {
-        const savedNo = (typeof res === "object" && res?.manifestNumber) || manifestPayload.manifestNumber || activeManifestNo;
+        const savedNo = (typeof res === "object" && res?.manifestNumber) || manifestPayload.manifestNumber;
         addNotification({
           title: "Reys saqlandi",
           description: `${savedNo} reysiga ${selectedShipments.length} ta yuk muvaffaqiyatli biriktirildi.`,
@@ -268,115 +378,49 @@ export function DispatchManifestDialog({
             </div>
             <DialogTitle className="text-xs font-semibold text-foreground flex items-center gap-2">
               <span>Reys hujjati</span>
-              <span className="font-mono text-blue-600 dark:text-blue-400">{activeManifestNo}</span>
+              <span className="font-mono text-blue-600 dark:text-blue-400">{manifestNumber || "Yangi"}</span>
             </DialogTitle>
           </div>
           <div className="flex items-center gap-1.5 mr-6">
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setIsPrintPreview(!isPrintPreview)}
+              onClick={openRouteSheet}
+              disabled={selectedShipments.length === 0}
               className="h-7 text-xs px-2.5 gap-1.5"
             >
               <Printer className="size-3.5" />
-              <span>{isPrintPreview ? "Tahrirlash" : "Marshrut varaqasi"}</span>
+              <span>Marshrut varaqasi</span>
             </Button>
           </div>
         </DialogHeader>
 
-        {isPrintPreview ? (
-          /* A4 Printable Manifest Preview */
-          <div className="p-6 bg-white text-black font-sans text-xs max-h-[68vh] overflow-y-auto">
-            <div className="border-b-2 border-black pb-3 mb-4 flex justify-between items-start">
-              <div>
-                <h2 className="text-base font-bold uppercase tracking-wider">
-                  Yuk Tashish Marshrut Varaqasi
-                </h2>
-                <p className="text-xs text-gray-600 mt-1 font-mono">
-                  Reys №: {activeManifestNo} | Sana: {manifest?.date || new Date().toLocaleDateString()}
-                </p>
-              </div>
-              <div className="text-right text-xs">
-                <span className="font-bold">PRINTGOO LOGISTICS</span>
-                <p className="text-gray-500">Ombor</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 border p-3 rounded mb-4 bg-gray-50 text-xs">
-              <div>
-                <p><strong>Avtotransport:</strong> {vehicleModel} ({vehiclePlate})</p>
-                <p><strong>Haydovchi:</strong> {driverName} ({driverPhone})</p>
-              </div>
-              <div>
-                <p><strong>Marshrut:</strong> {destinationRoute}</p>
-                <p><strong>Jo&apos;nash vaqti:</strong> {departureTime} | <strong>Yuk:</strong> {totalPackages} quti ({totalWeightKg} kg)</p>
-              </div>
-            </div>
-
-            <h3 className="font-bold text-xs uppercase mb-2">Ortilgan Yuk Xatlari va Mijozlar:</h3>
-            <table className="w-full border-collapse border border-gray-300 text-xs mb-4">
-              <thead>
-                <tr className="bg-gray-100 border-b border-gray-300">
-                  <th className="border border-gray-300 p-1.5 text-left w-8">№</th>
-                  <th className="border border-gray-300 p-1.5 text-left w-28">Chiqim №</th>
-                  <th className="border border-gray-300 p-1.5 text-left">Buyurtmachi</th>
-                  <th className="border border-gray-300 p-1.5 text-left">Mahsulotlar</th>
-                  <th className="border border-gray-300 p-1.5 text-right w-24">Miqdor</th>
-                  <th className="border border-gray-300 p-1.5 text-center w-24">Imzo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {selectedShipments.map((s, idx) => {
-                  const itemsSummary = Array.isArray(s.items) && s.items.length > 0
-                    ? s.items.map((i: any) => `${i.name} (${Number(i.quantity ?? i.shippedQty).toLocaleString()} ${i.unit || "dona"})`).join(", ")
-                    : s.product || "Mahsulot";
-
-                  const totalQty = Array.isArray(s.items) && s.items.length > 0
-                    ? s.items.reduce((sum: number, i: any) => sum + (Number(i.quantity ?? i.shippedQty) || 0), 0)
-                    : Number(s.quantity) || 0;
-
-                  return (
-                    <tr key={keyOf(s)} className="border-b border-gray-300">
-                      <td className="border border-gray-300 p-1.5 text-center font-mono">{idx + 1}</td>
-                      <td className="border border-gray-300 p-1.5 font-mono font-bold">{(s as any).shipmentNumber || s.id}</td>
-                      <td className="border border-gray-300 p-1.5 font-medium">{(s as any).customerName || s.customer}</td>
-                      <td className="border border-gray-300 p-1.5">{itemsSummary}</td>
-                      <td className="border border-gray-300 p-1.5 text-right font-mono">{totalQty.toLocaleString()}</td>
-                      <td className="border border-gray-300 p-1.5 text-center text-gray-400">_______</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-
-            <div className="flex justify-between items-end mt-8 pt-4 border-t border-gray-300 text-xs">
-              <div>
-                <p>Ombor mudiri: _______________________</p>
-              </div>
-              <div>
-                <p>Haydovchi: {driverName} _______________________</p>
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* Editor Mode */
-          <div className="p-3.5 space-y-3 max-h-[68vh] overflow-y-auto">
+        <div className="p-3.5 space-y-3 max-h-[68vh] overflow-y-auto">
             {/* Quick Carrier Selector + Status */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-medium text-muted-foreground">Avtoparkdan tanlash:</span>
-                <Select onValueChange={(v) => v && handleCarrierPresetSelect(String(v))}>
-                  <SelectTrigger className="h-7 w-56 text-xs">
-                    <SelectValue placeholder="Mashina va haydovchi..." />
+                <Select value={selectedCarrierId} onValueChange={(v) => v && handleCarrierPresetSelect(String(v))}>
+                  <SelectTrigger className="h-7 w-56 text-xs" disabled={activeCarriers.length === 0}>
+                    <SelectValue placeholder={activeCarriers.length === 0 ? "Avtopark bo'sh" : "Mashina va haydovchi..."} />
                   </SelectTrigger>
-                  <SelectContent>
-                    {carriersList.map((c) => (
+                  <SelectContent className="min-w-96">
+                    {activeCarriers.map((c) => (
                       <SelectItem key={c.id} value={c.id} className="text-xs">
-                        {c.name} {c.vehicleNo ? `(${c.vehicleNo})` : ""}
+                        {[c.name, c.vehicleNo, c.driverName].filter(Boolean).join(" · ")}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={openNewCarrier}
+                  className="h-7 text-xs px-2 gap-1.5"
+                >
+                  <Plus className="size-3.5" />
+                  <span>Tashuvchi</span>
+                </Button>
               </div>
 
               <div className="flex items-center gap-2">
@@ -404,7 +448,8 @@ export function DispatchManifestDialog({
                 <Input
                   value={vehiclePlate}
                   onChange={(e) => setVehiclePlate(e.target.value)}
-                  placeholder="01 A 772 BB"
+                  placeholder="00 A 000 AA"
+                  aria-invalid={plateInvalid}
                   className="h-7 text-xs font-mono mt-1"
                 />
               </div>
@@ -414,7 +459,7 @@ export function DispatchManifestDialog({
                 <Input
                   value={vehicleModel}
                   onChange={(e) => setVehicleModel(e.target.value)}
-                  placeholder="ISUZU Furgon 3.5t"
+                  placeholder="Rusum"
                   className="h-7 text-xs mt-1"
                 />
               </div>
@@ -427,7 +472,8 @@ export function DispatchManifestDialog({
                 <Input
                   value={driverName}
                   onChange={(e) => setDriverName(e.target.value)}
-                  placeholder="Rustam Ismoilov"
+                  placeholder="F.I.Sh."
+                  aria-invalid={driverInvalid}
                   className="h-7 text-xs mt-1"
                 />
               </div>
@@ -440,7 +486,7 @@ export function DispatchManifestDialog({
                 <Input
                   value={driverPhone}
                   onChange={(e) => setDriverPhone(e.target.value)}
-                  placeholder="+998 90 123-45-67"
+                  placeholder="+998"
                   className="h-7 text-xs font-mono mt-1"
                 />
               </div>
@@ -453,7 +499,7 @@ export function DispatchManifestDialog({
                 <Input
                   value={destinationRoute}
                   onChange={(e) => setDestinationRoute(e.target.value)}
-                  placeholder="Chilonzor - Sergeli - Yangihayot"
+                  placeholder="Manzil"
                   className="h-7 text-xs mt-1"
                 />
               </div>
@@ -463,7 +509,7 @@ export function DispatchManifestDialog({
                 <Input
                   value={departureTime}
                   onChange={(e) => setDepartureTime(e.target.value)}
-                  placeholder="14:30"
+                  placeholder="00:00"
                   className="h-7 text-xs font-mono mt-1"
                 />
               </div>
@@ -481,7 +527,7 @@ export function DispatchManifestDialog({
                   onClick={handleSelectAll}
                   className="h-6 text-[11px] text-primary px-2"
                 >
-                  {selectedShipmentIds.length === candidateShipments.length ? "Barchasini yechish" : "Barchasini tanlash"}
+                  {allSelected ? "Barchasini yechish" : "Barchasini tanlash"}
                 </Button>
               </div>
 
@@ -491,7 +537,7 @@ export function DispatchManifestDialog({
                     <TableRow className="h-7 border-b border-border">
                       <TableHead className="w-8 px-2 text-center">
                         <Checkbox
-                          checked={selectedShipmentIds.length > 0 && selectedShipmentIds.length === candidateShipments.length}
+                          checked={allSelected}
                           onCheckedChange={handleSelectAll}
                         />
                       </TableHead>
@@ -559,24 +605,32 @@ export function DispatchManifestDialog({
             </div>
 
             {/* Summary KPI Bar */}
-            <div className="flex items-center justify-between p-2 rounded-md border border-border bg-muted/30 text-xs">
-              <div className="flex items-center gap-4">
-                <span className="text-muted-foreground">
-                  Yuk xatlari: <strong className="text-foreground font-mono">{selectedShipmentIds.length} ta</strong>
-                </span>
-                <span className="text-muted-foreground">
-                  Jami qutilar: <strong className="text-foreground font-mono">{totalPackages} ta</strong>
-                </span>
-                <span className="text-muted-foreground">
-                  Jami vazn: <strong className="text-foreground font-mono">{totalWeightKg} kg</strong>
-                </span>
-              </div>
-              <Badge variant="outline" className="border-blue-500/30 text-blue-600 bg-blue-50/50 dark:bg-blue-950/30 font-medium h-5 text-[10px]">
-                Reys konsolidatsiyasi
-              </Badge>
+            <div className="flex flex-wrap items-center gap-4 p-2 rounded-md border border-border bg-muted/30 text-xs">
+              <span className="text-muted-foreground">
+                Yuk xatlari: <strong className="text-foreground font-mono">{selectedShipmentIds.length} ta</strong>
+              </span>
+              <label className="flex items-center gap-1.5 text-muted-foreground">
+                Qutilar
+                <Input
+                  value={packagesInput}
+                  onChange={(e) => setPackagesInput(e.target.value.replace(/\D/g, ""))}
+                  inputMode="numeric"
+                  placeholder="0"
+                  className="h-7 w-20 text-xs font-mono text-right"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 text-muted-foreground">
+                Vazn, kg
+                <Input
+                  value={weightInput}
+                  onChange={(e) => setWeightInput(e.target.value.replace(/[^\d.,]/g, ""))}
+                  inputMode="decimal"
+                  placeholder="0"
+                  className="h-7 w-24 text-xs font-mono text-right"
+                />
+              </label>
             </div>
-          </div>
-        )}
+        </div>
 
         {/* Footer */}
         <DialogFooter className="mx-0 mb-0 px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between sm:justify-between">
@@ -590,40 +644,77 @@ export function DispatchManifestDialog({
           </Button>
 
           <div className="flex items-center gap-2">
-            {isPrintPreview ? (
-              <Button
-                size="sm"
-                onClick={() => window.print()}
-                className="h-7 text-xs px-3 bg-blue-600 hover:bg-blue-700 text-white gap-1.5 font-medium shadow-none"
-              >
-                <Printer className="size-3.5" />
-                <span>Chop etish</span>
-              </Button>
-            ) : (
-              <>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={selectedShipmentIds.length === 0 || isSubmitting}
-                  onClick={() => handleSaveManifest()}
-                  className="h-7 text-xs px-3 gap-1.5 font-medium"
-                >
-                  <CheckCircle2 className="size-3.5" />
-                  <span>Saqlash ({selectedShipmentIds.length})</span>
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={selectedShipmentIds.length === 0 || isSubmitting}
-                  onClick={() => handleSaveManifest("Dispatched")}
-                  className="h-7 text-xs px-3 bg-blue-600 hover:bg-blue-700 text-white gap-1.5 font-medium shadow-none"
-                >
-                  <Send className="size-3.5" />
-                  <span>Reysni jo&apos;natish</span>
-                </Button>
-              </>
-            )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={selectedShipmentIds.length === 0 || isSubmitting}
+              onClick={() => requestSave()}
+              className="h-7 text-xs px-3 gap-1.5 font-medium"
+            >
+              <CheckCircle2 className="size-3.5" />
+              <span>Saqlash ({selectedShipmentIds.length})</span>
+            </Button>
+            <Button
+              size="sm"
+              disabled={selectedShipmentIds.length === 0 || isSubmitting}
+              onClick={() => requestSave("Dispatched")}
+              className="h-7 text-xs px-3 bg-blue-600 hover:bg-blue-700 text-white gap-1.5 font-medium shadow-none"
+            >
+              <Send className="size-3.5" />
+              <span>Reysni jo&apos;natish</span>
+            </Button>
           </div>
         </DialogFooter>
+
+        <AlertDialog open={pendingStatus !== null} onOpenChange={(o) => !o && setPendingStatus(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-sm">
+                {pendingStatus === "Delivered" ? "Yetkazildi deb belgilansinmi?" : "Reys jo'natilsinmi?"}
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-xs">
+                {toBePosted.length > 0 && (
+                  <>
+                    Qoldiqdan yechiladi:{" "}
+                    <span className="font-mono text-foreground">
+                      {toBePosted.map((s) => s.id).join(", ")}
+                    </span>
+                    .{" "}
+                  </>
+                )}
+                {pendingStatus === "Delivered"
+                  ? "Yetkazilgan chiqimni bekor qilib bo'lmaydi."
+                  : toBePosted.length === 0 && "Reys holati o'zgaradi."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel size="sm" className="h-7 text-xs px-3">
+                Bekor qilish
+              </AlertDialogCancel>
+              <AlertDialogAction
+                size="sm"
+                className="h-7 text-xs px-3"
+                disabled={isSubmitting}
+                onClick={() => {
+                  const next = pendingStatus;
+                  setPendingStatus(null);
+                  if (next) handleSaveManifest(next);
+                }}
+              >
+                Tasdiqlash
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <DispatchRouteSheetDialog sheet={routeSheet} onClose={() => setRouteSheet(null)} />
+
+        <CarrierDialog
+          open={newCarrier !== null}
+          onOpenChange={(o) => !o && setNewCarrier(null)}
+          initialData={newCarrier || undefined}
+          onSave={handleAddCarrier}
+        />
       </DialogContent>
     </Dialog>
   );

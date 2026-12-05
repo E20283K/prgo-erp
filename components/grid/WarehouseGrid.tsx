@@ -47,7 +47,7 @@ import { FgOpeningBalanceDialog } from "@/components/documents/warehouse/dialogs
 import { StockImportDialog } from "@/components/documents/warehouse/dialogs/StockImportDialog";
 import { FgImportDialog } from "@/components/documents/warehouse/dialogs/FgImportDialog";
 import { PackageCheck } from "lucide-react";
-import { CarrierDialog, type CarrierProfile } from "@/components/documents/WarehouseShipmentDetail";
+import { CarrierDialog, type CarrierProfile } from "@/components/documents/warehouse/dialogs/CarrierDialog";
 import { useTranslations } from "next-intl";
 import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "./DataGrid";
 import { MaterialImageModal, type MaterialImagePreviewData } from "@/components/documents/MaterialImageModal";
@@ -362,7 +362,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     }
     if (type === "carriers") {
       setCarrierModalData({
-        name: "PrintGoo Fleet",
+        name: "",
         type: "fleet",
         vehicleModel: "",
         vehicleNo: "",

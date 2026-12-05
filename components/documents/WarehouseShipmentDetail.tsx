@@ -32,13 +32,13 @@ import { GLIDE_LIGHT_THEME, GLIDE_DARK_THEME } from "@/components/grid/DataGrid"
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PhoneInput } from "@/components/ui/phone-input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { DatePicker } from "@/components/ui/date-picker";
 import { PickFinishedGoodsDialog } from "@/components/documents/warehouse/dialogs/PickFinishedGoodsDialog";
 import { PickTradingCatalogDialog } from "@/components/documents/warehouse/dialogs/PickTradingCatalogDialog";
+import { CarrierDialog, type CarrierProfile } from "@/components/documents/warehouse/dialogs/CarrierDialog";
 import { DispatchManifestDialog } from "@/components/documents/warehouse/dialogs/DispatchManifestDialog";
 import { ShipmentWaybillDialog } from "@/components/documents/warehouse/dialogs/ShipmentWaybillDialog";
 import { TradingPackageLabelModal } from "@/components/documents/trading/TradingPackageLabelModal";
@@ -191,17 +191,6 @@ const GridEditor = dynamic(
   () => import("@/components/grid/GridEditor").then((m) => m.GridEditor),
   { ssr: false }
 );
-
-export interface CarrierProfile {
-  id: string;
-  name: string;
-  vehicleModel: string;
-  vehicleNo: string;
-  driverName: string;
-  driverPhone: string;
-  type: "fleet" | "courier" | "self" | "other";
-}
-
 
 const BRANCH_RECIPIENTS = [
   "Samarkand Branch (Filial ombori)",
@@ -825,165 +814,6 @@ export function CarrierCombobox({
         </Command>
       </PopoverContent>
     </Popover>
-  );
-}
-
-// ─── Carrier Dialog (Bitta joyda kiritish / tahrirlash) ──────────────────────
-export function CarrierDialog({
-  open,
-  onOpenChange,
-  initialData,
-  onSave,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  initialData?: Partial<CarrierProfile>;
-  onSave: (profile: CarrierProfile) => void;
-}) {
-  const [name, setName] = useState(initialData?.name || "PrintGoo Fleet");
-  const [type, setType] = useState<"fleet" | "courier" | "self" | "other">(initialData?.type || "fleet");
-  const [vehicleModel, setVehicleModel] = useState(initialData?.vehicleModel || "");
-  const [vehicleNo, setVehicleNo] = useState(initialData?.vehicleNo || "");
-  const [driverName, setDriverName] = useState(initialData?.driverName || "");
-  const [driverPhone, setDriverPhone] = useState(initialData?.driverPhone || "");
-
-  useEffect(() => {
-    if (open && initialData) {
-      setName(initialData.name || "PrintGoo Fleet");
-      setType(initialData.type || "fleet");
-      setVehicleModel(initialData.vehicleModel || "");
-      setVehicleNo(initialData.vehicleNo || "");
-      setDriverName(initialData.driverName || "");
-      setDriverPhone(initialData.driverPhone || "");
-    }
-  }, [open, initialData]);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const profile: CarrierProfile = {
-      id: initialData?.id || `carrier-${Date.now()}`,
-      name: name || "Kompaniya transporti",
-      type,
-      vehicleModel: vehicleModel || "Furgon",
-      vehicleNo: vehicleNo || "01 A 000 AA",
-      driverName: driverName || "Haydovchi",
-      driverPhone: driverPhone || "+998 90 000-00-00",
-    };
-    onSave(profile);
-    onOpenChange(false);
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px] p-0 overflow-hidden border border-border shadow-2xl">
-        <DialogHeader className="p-3.5 bg-muted/40 border-b border-border">
-          <DialogTitle className="text-sm font-semibold flex items-center gap-2">
-            <Truck className="size-4 text-blue-600" />
-            <span>Tashuvchi va transport ma'lumotlari</span>
-          </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-            Mashina rusumi, davlat raqami, haydovchi ismi va telefonini bitta joyda kiritish
-          </DialogDescription>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="p-4 space-y-3 text-xs">
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Tashuvchi / Kompaniya</Label>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="PrintGoo Fleet #1"
-                className="h-7 text-xs bg-background"
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Tashuv turi</Label>
-              <Select
-                value={type}
-                onValueChange={(val: any) => setType(val)}
-              >
-                <SelectTrigger className="h-7 text-xs bg-background">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="text-xs">
-                  <SelectItem value="fleet">Kompaniya avtoparki (Fleet)</SelectItem>
-                  <SelectItem value="courier">Kuryer / Logistika xizmati</SelectItem>
-                  <SelectItem value="self">Mijoz o&apos;zi olib ketadi (Samovyvoz)</SelectItem>
-                  <SelectItem value="other">Yollanma transport</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Mashina rusumi / modeli</Label>
-              <Input
-                value={vehicleModel}
-                onChange={(e) => setVehicleModel(e.target.value)}
-                placeholder="ISUZU Furgon 3.5t / Labo"
-                className="h-7 text-xs bg-background"
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Davlat raqami</Label>
-              <Input
-                value={vehicleNo}
-                onChange={(e) => setVehicleNo(e.target.value)}
-                placeholder="01 A 772 BB"
-                className="h-7 text-xs font-mono font-bold bg-background"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Haydovchi F.I.Sh.</Label>
-              <Input
-                value={driverName}
-                onChange={(e) => setDriverName(e.target.value)}
-                placeholder="Rustam Ismoilov"
-                className="h-7 text-xs bg-background"
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Haydovchi telefoni</Label>
-              <PhoneInput
-                value={driverPhone}
-                onChange={(e) => setDriverPhone(e.target.value)}
-                placeholder="+998 90 123-45-67"
-                className="h-7 text-xs font-mono bg-background"
-                required
-              />
-            </div>
-          </div>
-
-          <DialogFooter className="pt-2 border-t border-border flex items-center justify-between sm:justify-between">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-              className="h-7 text-xs"
-            >
-              Bekor qilish
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              className="h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white font-medium"
-            >
-              Saqlash va tanlash
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
 

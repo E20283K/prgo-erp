@@ -38,11 +38,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  CarrierProfile,
-  CarrierCombobox,
-  CarrierDialog,
-} from "./WarehouseShipmentDetail";
+import { CarrierCombobox } from "./WarehouseShipmentDetail";
+import { CarrierDialog, type CarrierProfile } from "@/components/documents/warehouse/dialogs/CarrierDialog";
 import {
   Tooltip,
   TooltipContent,
