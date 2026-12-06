@@ -113,6 +113,9 @@
     "pinTab": "Sabitle",
 
     "unpinTab": "Sabitlemeyi kaldır",
+
+
+    "recentlyClosed": "Son Kapatılanlar",
     "openTabs": "Açık Sekmeler ({count})",
     "overflowTabs": "+{count} daha",
     "copyDocId": "Belge Numarasını Kopyala",

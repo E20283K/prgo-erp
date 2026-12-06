@@ -113,6 +113,9 @@
     "pinTab": "Mahkamlash",
 
     "unpinTab": "Mahkamlashni olib tashlash",
+
+
+    "recentlyClosed": "Yaqinda yopilgan",
     "openTabs": "Ochiq oynalar ({count})",
     "overflowTabs": "Yana +{count}",
     "copyDocId": "Hujjat raqamini nusxalash",

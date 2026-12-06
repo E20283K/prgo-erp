@@ -131,13 +131,15 @@ export function Workspace({ children }: { children: React.ReactNode }) {
     closeAllDocumentTabs,
     pinRegistryTab,
     unpinRegistryTab,
+    recentlyClosed,
+    reopenClosedTab,
     openTab,
     activeModule,
     currentModule,
     isCreateWorkOrderOpen,
     setCreateWorkOrderOpen,
   } = useWorkspaceStore(
-    useShallow((s) => ({ tabs: s.tabs, activeTabId: s.activeTabId, setActiveTab: s.setActiveTab, closeTab: s.closeTab, requestCloseTab: s.requestCloseTab, tabToConfirmClose: s.tabToConfirmClose, setTabToConfirmClose: s.setTabToConfirmClose, setTabUnsaved: s.setTabUnsaved, closeSavedTabs: s.closeSavedTabs, closeAllDocumentTabs: s.closeAllDocumentTabs, pinRegistryTab: s.pinRegistryTab, unpinRegistryTab: s.unpinRegistryTab, openTab: s.openTab, activeModule: s.activeModule, currentModule: s.currentModule, isCreateWorkOrderOpen: s.isCreateWorkOrderOpen, setCreateWorkOrderOpen: s.setCreateWorkOrderOpen }))
+    useShallow((s) => ({ tabs: s.tabs, activeTabId: s.activeTabId, setActiveTab: s.setActiveTab, closeTab: s.closeTab, requestCloseTab: s.requestCloseTab, tabToConfirmClose: s.tabToConfirmClose, setTabToConfirmClose: s.setTabToConfirmClose, setTabUnsaved: s.setTabUnsaved, closeSavedTabs: s.closeSavedTabs, closeAllDocumentTabs: s.closeAllDocumentTabs, pinRegistryTab: s.pinRegistryTab, unpinRegistryTab: s.unpinRegistryTab, recentlyClosed: s.recentlyClosed, reopenClosedTab: s.reopenClosedTab, openTab: s.openTab, activeModule: s.activeModule, currentModule: s.currentModule, isCreateWorkOrderOpen: s.isCreateWorkOrderOpen, setCreateWorkOrderOpen: s.setCreateWorkOrderOpen }))
   );
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
@@ -399,7 +401,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                 <Plus className="w-4 h-4" />
               </button>
 
-              {tabs.length > 1 && (
+              {(tabs.length > 1 || recentlyClosed.length > 0) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
@@ -501,6 +503,27 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                         );
                       })}
                     </DropdownMenuGroup>
+
+                    {recentlyClosed.length > 0 && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuGroup>
+                          <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
+                            {t("recentlyClosed")}
+                          </DropdownMenuLabel>
+                          {recentlyClosed.slice(0, 5).map((closed) => (
+                            <DropdownMenuItem
+                              key={closed.id}
+                              onClick={() => reopenClosedTab(closed.id)}
+                              className="flex items-center gap-2 py-1.5 px-2 cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                              <span className="flex-1 truncate text-xs">{getTabTitle(closed)}</span>
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuGroup>
+                      </>
+                    )}
 
                     {(savedDocTabsCount > 0 || docTabsCount > 0) && (
                       <>

@@ -113,6 +113,9 @@
     "pinTab": "Закрепить",
 
     "unpinTab": "Открепить",
+
+
+    "recentlyClosed": "Недавно закрытые",
     "openTabs": "Открытые вкладки ({count})",
     "overflowTabs": "Еще +{count}",
     "copyDocId": "Скопировать номер документа",

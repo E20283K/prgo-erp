@@ -1207,6 +1207,10 @@ interface WorkspaceState {
   openRegistryPinned: (tab: DocumentTab) => void;
   pinRegistryTab: (id: string) => void;
   unpinRegistryTab: (id: string) => void;
+  /** Saved documents closed lately, newest first. */
+  recentlyClosed: DocumentTab[];
+  /** Brings back a closed document (the newest when no id is given). */
+  reopenClosedTab: (id?: string) => void;
   requestCloseTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeSavedTabs: () => void;
@@ -1232,6 +1236,20 @@ interface WorkspaceState {
 
 export const MAX_OPEN_TABS = 8;
 export const MAX_PINNED_REGISTRIES = 3;
+const MAX_RECENTLY_CLOSED = 10;
+
+/** Only saved documents can be brought back; drafts disappear with their tab. */
+function canRemember(t: DocumentTab): boolean {
+  return t.type !== "registry" && !t.isUnsaved && !t.id.startsWith("draft-") && !t.id.startsWith("temp-");
+}
+
+/** Newest first, one entry per document, capped. */
+function rememberClosed(list: DocumentTab[], closed: DocumentTab[]): DocumentTab[] {
+  const add = closed.filter(canRemember).map((t) => ({ ...t, openedFrom: undefined, pinned: undefined }));
+  if (add.length === 0) return list;
+  const ids = new Set(add.map((t) => t.id));
+  return [...add, ...list.filter((t) => !ids.has(t.id))].slice(0, MAX_RECENTLY_CLOSED);
+}
 
 /** Sidebar item a registry tab shows, read from its id (`tab-<module>-<item>`). */
 function registrySubModule(tab: DocumentTab): string | undefined {
@@ -4857,7 +4875,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     });
   },
 
-  openTab: (tab) =>
+  openTab: (tab) => {
+    const evicted: DocumentTab[] = [];
+    let overLimit = false;
     set((state) => {
       // Normalize tab if referencing removed sales module
       const normalizedModule =
@@ -4921,8 +4941,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         if (evictIdx === -1) {
           evictIdx = nextTabs.findIndex((t) => t.type !== "registry" && !t.isUnsaved);
         }
-        if (evictIdx === -1) break; // All open documents have unsaved changes; preserve them
-        nextTabs.splice(evictIdx, 1);
+        if (evictIdx === -1) {
+          // All open documents have unsaved changes; preserve them
+          overLimit = true;
+          break;
+        }
+        evicted.push(...nextTabs.splice(evictIdx, 1));
       }
 
       // A document opened from another tab remembers it, so closing it returns there
@@ -4933,8 +4957,39 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       return {
         tabs: [...nextTabs, { ...normalizedTab, openedFrom }],
         activeTabId: normalizedTab.id,
+        recentlyClosed: rememberClosed(state.recentlyClosed, evicted),
       };
-    }),
+    });
+
+    // A tab closed to make room is announced, with a way back
+    const first = evicted.find(canRemember);
+    if (first) {
+      const count = evicted.filter(canRemember).length;
+      toast.add({
+        title: count === 1 ? `"${first.title}" tabi yopildi` : `${count} ta tab yopildi`,
+        description: "Ochiq tablar soni limitga yetdi",
+        type: "info",
+        actionProps: { children: "Qaytarish", onClick: () => get().reopenClosedTab(first.id) },
+      });
+    }
+    if (overLimit) {
+      toast.add({
+        title: "Ochiq hujjatlar saqlanmagan",
+        description: "Tablar limitdan oshdi: avval saqlang yoki yoping",
+        type: "warning",
+      });
+    }
+  },
+
+  recentlyClosed: [],
+
+  reopenClosedTab: (id) => {
+    const list = get().recentlyClosed;
+    const tab = id ? list.find((t) => t.id === id) : list[0];
+    if (!tab) return;
+    set({ recentlyClosed: list.filter((t) => t.id !== tab.id) });
+    get().openTab(tab);
+  },
 
   pinRegistryTab: (id) => {
     const tab = get().tabs.find((t) => t.id === id);
@@ -5074,6 +5129,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         tabs: newTabs,
         activeTabId: newActiveId,
         ...(newActiveTab ? sidebarFor(newActiveTab) : {}),
+        recentlyClosed: targetTab ? rememberClosed(state.recentlyClosed, [targetTab]) : state.recentlyClosed,
         productionQueue:
           id.startsWith("draft-") || id.startsWith("temp-") || targetId.startsWith("draft-") || targetId.startsWith("temp-")
             ? state.productionQueue.filter((q) => q.id !== id && q.id !== targetId)
@@ -5093,6 +5149,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       return {
         tabs: finalTabs,
         activeTabId: activeStillExists ? state.activeTabId : (finalTabs[0]?.id ?? ""),
+        recentlyClosed: rememberClosed(
+          state.recentlyClosed,
+          state.tabs.filter((t) => !finalTabs.some((k) => k.id === t.id))
+        ),
       };
     }),
 
@@ -5114,6 +5174,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       return {
         tabs: finalTabs,
         activeTabId: finalTabs[0].id,
+        recentlyClosed: rememberClosed(
+          state.recentlyClosed,
+          state.tabs.filter((t) => !finalTabs.some((k) => k.id === t.id))
+        ),
       };
     }),
 
@@ -5340,6 +5404,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       localStorage.removeItem("printgoo_user");
     } catch (e) {}
     clearRegistryState();
-    set({ isAuthenticated: false });
+    set({ isAuthenticated: false, recentlyClosed: [] });
   },
 }));

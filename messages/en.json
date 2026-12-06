@@ -113,6 +113,9 @@
     "pinTab": "Pin",
 
     "unpinTab": "Unpin",
+
+
+    "recentlyClosed": "Recently Closed",
     "openTabs": "Open Tabs ({count})",
     "overflowTabs": "+{count} more",
     "copyDocId": "Copy Document ID",
