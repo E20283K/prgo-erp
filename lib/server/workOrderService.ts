@@ -560,6 +560,7 @@ async function queryWorkOrders(companyCode: string, opts: WorkOrderQuery): Promi
       id: wo.docNo,
       docNo: wo.docNo,
       clientOrderId: wo.clientOrderId || undefined,
+      telegramMeta: wo.telegramMeta || undefined,
       clientId: wo.clientId || undefined,
       parentWorkOrderId: dims.parentWorkOrderId || undefined,
       isReorder: Boolean(dims.parentWorkOrderId),

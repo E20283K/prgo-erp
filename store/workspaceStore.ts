@@ -571,6 +571,15 @@ export interface ProductionQueueItem {
   /** Quantity on invoices issued for the order (cancelled and draft ones excluded). */
   invoicedQty?: number;
   cancelReason?: string;
+  /** Last Telegram group card sent for the order; absent when it was never sent. */
+  telegramMeta?: {
+    chatId?: string;
+    messageId?: number;
+    lastSentAt?: string;
+    channelTitle?: string;
+    cardPdfMessageId?: number;
+    cardLogo?: string;
+  } | null;
   clientOrderId?: string; // e.g. "CO-00041"
   clientId?: string;
   customer: string;

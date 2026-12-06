@@ -1729,7 +1729,7 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
 
   const [isPackagingOpen, setIsPackagingOpen] = useState(false);
   const [isTelegramOrdersModalOpen, setIsTelegramOrdersModalOpen] = useState(false);
-  const telegramMetaState = (data as { telegramMeta?: { messageId?: number; lastSentAt?: string } | null }).telegramMeta;
+  const telegramMetaState = data.telegramMeta;
   const isTelegramSent = Boolean(telegramMetaState?.messageId);
   const telegramSentAt = telegramMetaState?.lastSentAt ? new Date(telegramMetaState.lastSentAt) : null;
   const [isLabelPrintOpen, setIsLabelPrintOpen] = useState(false);
