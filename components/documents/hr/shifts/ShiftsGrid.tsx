@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useEffect, useMemo } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import {
   GridCell,
   GridCellKind,
@@ -46,7 +47,7 @@ export function ShiftsGrid() {
   const isDark = theme === "dark";
   const [data, setData] = useState<ShiftRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchFilter, setSearchFilter] = useState("");
+  const [searchFilter, setSearchFilter] = useRegistryState("searchFilter", "");
   const searchInputRef = useFindShortcut();
   const [isAddOpen, setIsAddOpen] = useState(false);
 

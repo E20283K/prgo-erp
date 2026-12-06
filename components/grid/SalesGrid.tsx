@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useEffect, useMemo } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import { 
   GridCell, 
   GridCellKind, 
@@ -62,9 +63,9 @@ export function SalesGrid({ type }: SalesGridProps) {
     return { columns: cols, rows: dataRows };
   }, [deliveryActs]);
 
-  const [searchFilter, setSearchFilter] = useState("");
+  const [searchFilter, setSearchFilter] = useRegistryState("searchFilter", "");
   const searchInputRef = useFindShortcut();
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useRegistryState<string>("statusFilter", "ALL");
   const [selection, setSelection] = useState<GridSelection>({
     columns: CompactSelection.empty(),
     rows: CompactSelection.empty(),

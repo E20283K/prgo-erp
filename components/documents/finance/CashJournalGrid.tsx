@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import {
   GridCell,
   GridCellKind,
@@ -40,7 +41,7 @@ export function CashJournalGrid() {
   const [toMonth, setToMonth] = useState(currentMonth());
   const [accountId, setAccountId] = useState("all");
   const [direction, setDirection] = useState("all");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useRegistryState("search", "");
   const searchInputRef = useFindShortcut();
   const [entry, setEntry] = useState<"in" | "out" | null>(null);
   const [selection, setSelection] = useState<GridSelection>({

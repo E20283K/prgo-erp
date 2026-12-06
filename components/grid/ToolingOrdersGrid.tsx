@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import dynamic from "next/dynamic";
 import {
   GridCell,
@@ -189,7 +190,7 @@ export function ToolingOrdersGrid() {
   const searchInputRef = useFindShortcut();
   const [selectedType, setSelectedType] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
-  const [viewMode, setViewMode] = useState<"orders" | "archive" | "deficits">("orders");
+  const [viewMode, setViewMode] = useRegistryState<"orders" | "archive" | "deficits">("viewMode", "orders");
   // Archive shows received/cancelled orders for a period, so the active list stays short
   const [archivePeriod, setArchivePeriod] = useState<ArchivePeriod>("30d");
   const isOrderList = viewMode !== "deficits";

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import {
   GridCell,
   GridCellKind,
@@ -44,7 +45,7 @@ export function AdvancesGrid() {
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState(currentPeriod());
   const [kind, setKind] = useState<string>("all");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useRegistryState("search", "");
   const searchInputRef = useFindShortcut();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selection, setSelection] = useState<GridSelection>({

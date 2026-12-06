@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useEffect, useMemo } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import {
   GridCell,
   GridCellKind,
@@ -42,7 +43,7 @@ export function PayrollGrid() {
   const [data, setData] = useState<PayrollRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [calculating, setCalculating] = useState(false);
-  const [searchFilter, setSearchFilter] = useState("");
+  const [searchFilter, setSearchFilter] = useRegistryState("searchFilter", "");
   const searchInputRef = useFindShortcut();
   const [selectedPeriod, setSelectedPeriod] = useState(() => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 7));
 

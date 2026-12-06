@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useEffect, useMemo } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import type { MaterialDeficitRow } from "@/lib/deficits";
 import { 
   GridCell, 
@@ -198,7 +199,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
   const [isConfirmAlertOpen, setIsConfirmAlertOpen] = useState(false);
   const [isOffcutDialogOpen, setIsOffcutDialogOpen] = useState(false);
   const [isCutDialogOpen, setIsCutDialogOpen] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [categoryFilter, setCategoryFilter] = useRegistryState<string>("categoryFilter", "ALL");
   const [sheetMode, setSheetMode] = useState<'view' | 'create'>('view');
   const [formData, setFormData] = useState<Record<string, string>>({});
   const [previewMaterial, setPreviewMaterial] = useState<MaterialImagePreviewData | null>(null);
@@ -210,7 +211,7 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
   const [isStockImportOpen, setIsStockImportOpen] = useState(false);
   const [isFgImportOpen, setIsFgImportOpen] = useState(false);
   const [isDispatchManifestDialogOpen, setIsDispatchManifestDialogOpen] = useState(false);
-  const [shipmentViewTab, setShipmentViewTab] = useState<"ALL" | "READY">("ALL");
+  const [shipmentViewTab, setShipmentViewTab] = useRegistryState<"ALL" | "READY">("shipmentViewTab", "ALL");
   const [activeManifestRecord, setActiveManifestRecord] = useState<any | null>(null);
   const [manifestInitialShipmentIds, setManifestInitialShipmentIds] = useState<string[] | undefined>(undefined);
   const [carrierModalData, setCarrierModalData] = useState<Partial<CarrierProfile> | undefined>(undefined);
@@ -951,9 +952,9 @@ export function WarehouseGrid({ type }: WarehouseGridProps) {
     shipmentViewTab,
   ]);
 
-  const [searchFilter, setSearchFilter] = useState("");
+  const [searchFilter, setSearchFilter] = useRegistryState("searchFilter", "");
   const searchInputRef = useFindShortcut();
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useRegistryState<string>("statusFilter", "ALL");
   const [selection, setSelection] = useState<GridSelection>({
     columns: CompactSelection.empty(),
     rows: CompactSelection.empty(),

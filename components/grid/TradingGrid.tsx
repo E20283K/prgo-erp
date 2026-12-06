@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useMemo, useEffect } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import {
   GridCell,
   GridCellKind,
@@ -135,7 +136,7 @@ export function TradingGrid({ type }: TradingGridProps) {
   }, [type, loadTradingData, loadCrmCustomers, loadCompanies]);
 
   // YTT Limit Status Filter state
-  const [yttStatusFilter, setYttStatusFilter] = useState<"all" | "Safe" | "Warning" | "Critical">("all");
+  const [yttStatusFilter, setYttStatusFilter] = useRegistryState<"all" | "Safe" | "Warning" | "Critical">("yttStatusFilter", "all");
 
   const activeCompany = useMemo(() => {
     if (activeCompanyId === "ALL") return null;

@@ -15,6 +15,7 @@ import { PlantRecord, branchToPlantRecord, createEmptyPlant, generateNextPlantCo
 import { TariffRecord, createEmptyTariff } from "@/components/documents/tariff/types";
 import type { WorkRateRecord } from "@/components/documents/work-rate/types";
 import { useLookupStore } from "@/store/lookupStore";
+import { clearRegistryState } from "@/hooks/use-registry-state";
 import {
   EmployeeRecord,
   AttendanceRecord,
@@ -89,6 +90,8 @@ export interface DocumentTab {
   isUnsaved?: boolean;
   documentData?: any;
   activeLevel3Tab?: string;
+  /** Tab the document was opened from; closing the document returns there while it is still open. */
+  openedFrom?: string;
 }
 
 export interface DeliveryActItem {
@@ -4882,8 +4885,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         nextTabs.splice(evictIdx, 1);
       }
 
+      // A document opened from another tab remembers it, so closing it returns there
+      const openedFrom =
+        normalizedTab.openedFrom ??
+        (state.tabs.some((t) => t.id === state.activeTabId) ? state.activeTabId : undefined);
+
       return {
-        tabs: [...nextTabs, normalizedTab],
+        tabs: [...nextTabs, { ...normalizedTab, openedFrom }],
         activeTabId: normalizedTab.id,
       };
     }),
@@ -4963,7 +4971,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       if (activeNeedsSwitch) {
         const closedIndex = state.tabs.findIndex((t) => t.id === targetId || t.id === id);
-        const nextTab = newTabs[closedIndex] || newTabs[closedIndex - 1] || newTabs[0];
+        // Go back to where the document was opened from, if that tab is still open
+        const originTab = targetTab?.openedFrom
+          ? newTabs.find((t) => t.id === targetTab.openedFrom)
+          : undefined;
+        const nextTab = originTab || newTabs[closedIndex] || newTabs[closedIndex - 1] || newTabs[0];
         newActiveId = nextTab ? nextTab.id : newTabs[0].id;
       }
 
@@ -5220,6 +5232,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       localStorage.removeItem("printgoo_auth");
       localStorage.removeItem("printgoo_user");
     } catch (e) {}
+    clearRegistryState();
     set({ isAuthenticated: false });
   },
 }));

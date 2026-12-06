@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
@@ -88,7 +89,7 @@ export function TimesheetGrid() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [brush, setBrush] = useState<Status>("present");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useRegistryState("search", "");
 
   const days = useMemo(() => {
     const [y, m] = period.split("-").map(Number);

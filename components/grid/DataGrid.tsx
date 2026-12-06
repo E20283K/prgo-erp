@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useRef, useEffect, useMemo } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import { 
   GridCell, 
   GridCellKind, 
@@ -272,11 +273,11 @@ export function DataGrid() {
     }));
   }, [columns, tGrid]);
 
-  const [viewMode, setViewMode] = useState<"grid" | "calendar" | "timeline">("grid");
+  const [viewMode, setViewMode] = useRegistryState<"grid" | "calendar" | "timeline">("viewMode", "grid");
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
-  const [calendarDate, setCalendarDate] = useState<Date>(() => new Date(2026, 9, 6));
-  const [calendarSubMode, setCalendarSubMode] = useState<"month" | "week" | "day">("month");
-  const [searchFilter, setSearchFilter] = useState("");
+  const [calendarDate, setCalendarDate] = useRegistryState<Date>("calendarDate", () => new Date(2026, 9, 6));
+  const [calendarSubMode, setCalendarSubMode] = useRegistryState<"month" | "week" | "day">("calendarSubMode", "month");
+  const [searchFilter, setSearchFilter] = useRegistryState("searchFilter", "");
   const searchInputRef = useFindShortcut();
   // Status and route pills are remembered in this browser until the user picks others
   const [statusFilter, setStatusFilter] = useState<string>(() => readStoredFilter(STATUS_FILTER_KEY, STATUS_FILTER_VALUES));
@@ -457,7 +458,7 @@ export function DataGrid() {
       };
     });
   }, [pagedOrders, productionQueue, plants, companiesList]);
-  const [sortConfig, setSortConfig] = useState<{ colId: string; asc: boolean } | null>(null);
+  const [sortConfig, setSortConfig] = useRegistryState<{ colId: string; asc: boolean } | null>("sortConfig", null);
   const [selection, setSelection] = useState<GridSelection>({
     columns: CompactSelection.empty(),
     rows: CompactSelection.empty(),

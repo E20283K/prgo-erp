@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useEffect, useMemo } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import {
   GridCell,
   GridCellKind,
@@ -52,8 +53,8 @@ export function DevicesGrid() {
 
   const isDark = theme === "dark";
   const [loading, setLoading] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [branchFilter, setBranchFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useRegistryState<string>("statusFilter", "ALL");
+  const [branchFilter, setBranchFilter] = useRegistryState<string>("branchFilter", "ALL");
   const [branchesList, setBranchesList] = useState<BranchItem[]>([]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
+import { useRegistryState } from "@/hooks/use-registry-state";
 import {
   GridCell,
   GridCellKind,
@@ -706,11 +707,11 @@ export function ProductionGrid({ type }: ProductionGridProps) {
     return { columns: cols, rows: mockRows };
   }, [type, planningData, machinesData, mappedMachines, mappedTooling, productionQueue, masterSpecifications]);
 
-  const [searchFilter, setSearchFilter] = useState("");
+  const [searchFilter, setSearchFilter] = useRegistryState("searchFilter", "");
   const searchInputRef = useFindShortcut();
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [orderTypeFilter, setOrderTypeFilter] = useState<string>("ALL");
-  const [machineFilter, setMachineFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useRegistryState<string>("statusFilter", "ALL");
+  const [orderTypeFilter, setOrderTypeFilter] = useRegistryState<string>("orderTypeFilter", "ALL");
+  const [machineFilter, setMachineFilter] = useRegistryState<string>("machineFilter", "ALL");
 
   const availableMachines = useMemo(() => {
     const map = new Map<string, { id: string; code?: string; name: string; department?: string }>();
