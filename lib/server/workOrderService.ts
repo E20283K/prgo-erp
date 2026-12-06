@@ -231,6 +231,8 @@ export type WorkOrderListFilters = {
   customer?: string;
   /** Leave out orders whose stage is Completed (deficit counters only look at open orders). */
   excludeCompleted?: boolean;
+  /** Only orders whose card never reached the Telegram group. */
+  telegramUnsent?: boolean;
 };
 
 type WorkOrderQuery = WorkOrderListFilters & {
@@ -306,6 +308,10 @@ function workOrderFilterConditions(companyId: string, f: WorkOrderQuery): SQL[] 
 
   if (f.excludeCompleted) {
     conds.push(sql`${workOrders.stage} <> 'Completed'`);
+  }
+
+  if (f.telegramUnsent) {
+    conds.push(sql`(${workOrders.telegramMeta} ->> 'messageId') is null`);
   }
 
   if (f.department) {

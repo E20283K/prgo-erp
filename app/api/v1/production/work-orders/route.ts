@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
       search: searchParams.get("q")?.trim() || undefined,
       status: searchParams.get("status") || undefined,
       department: searchParams.get("department") || undefined,
+      telegramUnsent: searchParams.get("telegram") === "unsent" || undefined,
     };
 
     // Bitta buyurtma (buyurtma kartasi uchun)

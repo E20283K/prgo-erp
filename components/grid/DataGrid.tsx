@@ -70,6 +70,7 @@ import {
   Loader2,
   ChevronDown,
   Check,
+  Send,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 
@@ -147,6 +148,8 @@ export interface OrderRow {
   machine: string;
   qty: number;
   shippedQty: number;
+  /** When the order card was last sent to the Telegram group (ISO), "" if never. */
+  telegram: string;
   unit: string;
   readyCount: number;
   readinessLabel: string;
@@ -173,6 +176,7 @@ const INITIAL_COLUMNS: GridColumn[] = [
   { id: "readiness", title: "Tayyorgarlik", width: 85, icon: GridColumnIcon.HeaderSingleValue, hasMenu: true },
   { id: "materialStatus", title: "Xomashyo", width: 95, icon: GridColumnIcon.HeaderSingleValue, hasMenu: true },
   { id: "status", title: "1C Status", width: 110, icon: GridColumnIcon.HeaderSingleValue, hasMenu: true },
+  { id: "telegram", title: "Telegram", width: 100, icon: GridColumnIcon.HeaderDate, hasMenu: true },
   { id: "sampleStatus", title: "Namuna holati", width: 160, icon: GridColumnIcon.HeaderLookup, hasMenu: true },
   { id: "site", title: "Hudud", width: 120, icon: GridColumnIcon.HeaderLookup, hasMenu: true },
   { id: "department", title: "Sex", width: 110, icon: GridColumnIcon.HeaderLookup, hasMenu: true },
@@ -282,6 +286,7 @@ export function DataGrid() {
   // Status and route pills are remembered in this browser until the user picks others
   const [statusFilter, setStatusFilter] = useState<string>(() => readStoredFilter(STATUS_FILTER_KEY, STATUS_FILTER_VALUES));
   const [techFilter, setTechFilter] = useState<string>(() => readStoredFilter(TECH_FILTER_KEY, TECH_FILTER_VALUES));
+  const [telegramUnsentOnly, setTelegramUnsentOnly] = useState(false);
 
   useEffect(() => {
     writeStoredFilter(STATUS_FILTER_KEY, statusFilter);
@@ -323,6 +328,7 @@ export function DataGrid() {
         if (debouncedSearch) params.set("q", debouncedSearch);
         if (statusFilter !== "ALL") params.set("status", statusFilter);
         if (techFilter !== "ALL") params.set("department", techFilter);
+        if (telegramUnsentOnly) params.set("telegram", "unsent");
 
         const res = await fetch(`/api/v1/production/work-orders?${params.toString()}`);
         const json = await res.json().catch(() => null);
@@ -346,7 +352,7 @@ export function DataGrid() {
         }
       }
     },
-    [debouncedSearch, statusFilter, techFilter, needsAllOrders]
+    [debouncedSearch, statusFilter, techFilter, telegramUnsentOnly, needsAllOrders]
   );
 
   useEffect(() => {
@@ -441,6 +447,7 @@ export function DataGrid() {
         machine: wo.pressMachine,
         qty: wo.quantity,
         shippedQty: Number(wo.shippedQty) || 0,
+        telegram: wo.telegramMeta?.messageId ? wo.telegramMeta.lastSentAt || "-" : "",
         unit: wo.unit || "pcs",
         readyCount,
         readinessLabel,
@@ -811,6 +818,27 @@ export function DataGrid() {
               ? { textDark: isDark ? "#34d399" : "#059669" }
               : { textDark: isDark ? "#64748b" : "#94a3b8" },
         };
+      case "telegram": {
+        // Sent: the last send time. Not sent: "Yo'q" for live orders (they should have been
+        // sent), a dash for drafts, cancelled and completed orders.
+        const sentAt = rowData.telegram ? new Date(rowData.telegram) : null;
+        const sentLabel = sentAt
+          ? isNaN(sentAt.getTime())
+            ? "Yuborilgan"
+            : sentAt.toLocaleString("uz-UZ", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+          : null;
+        const isLive = rowData.status === "Active" || rowData.status === "In Production";
+        const label = sentLabel ?? (isLive ? "Yo'q" : "—");
+        const [dark, light] = sentLabel ? ["#4ade80", "#16a34a"] : isLive ? ["#fbbf24", "#d97706"] : ["#64748b", "#94a3b8"];
+        return {
+          kind: GridCellKind.Text,
+          data: label,
+          displayData: label,
+          contentAlign: "center",
+          allowOverlay: false,
+          themeOverride: { textDark: isDark ? dark : light, baseFontStyle: "600 12px sans-serif" },
+        };
+      }
       case "readiness": {
         let colorDark = "#94a3b8"; // slate-400 (0/4)
         let colorLight = "#64748b"; // slate-500
@@ -1171,6 +1199,21 @@ export function DataGrid() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+
+              <button
+                type="button"
+                aria-pressed={telegramUnsentOnly}
+                onClick={() => setTelegramUnsentOnly((v) => !v)}
+                title="Telegram guruhga yuborilmaganlar"
+                className={`ml-1 h-6 px-2 rounded text-[11px] font-medium flex items-center gap-1 border transition-colors ${
+                  telegramUnsentOnly
+                    ? "bg-background border-border text-foreground font-semibold shadow-xs"
+                    : "bg-muted border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Send className="size-3" />
+                <span>Yuborilmagan</span>
+              </button>
 
               <Separator orientation="vertical" className="h-4 mx-1" />
 
