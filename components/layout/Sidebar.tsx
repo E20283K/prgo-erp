@@ -111,6 +111,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     setActiveModule,
     setModule,
     openTab,
+    openRegistryPinned,
     setCommandOpen,
     theme,
     setTheme,
@@ -127,7 +128,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     navBadges,
     loadNavBadges,
   } = useWorkspaceStore(
-    useShallow((s) => ({ activeModule: s.activeModule, currentSubModule: s.currentSubModule, setActiveModule: s.setActiveModule, setModule: s.setModule, openTab: s.openTab, setCommandOpen: s.setCommandOpen, theme: s.theme, setTheme: s.setTheme, toggleTheme: s.toggleTheme, setAiChatOpen: s.setAiChatOpen, showStatusBar: s.showStatusBar, setShowStatusBar: s.setShowStatusBar, isInspectorActive: s.isInspectorActive, setInspectorActive: s.setInspectorActive, lastInspectedElement: s.lastInspectedElement, tabs: s.tabs, activeTabId: s.activeTabId, currentUser: s.currentUser, navBadges: s.navBadges, loadNavBadges: s.loadNavBadges }))
+    useShallow((s) => ({ activeModule: s.activeModule, currentSubModule: s.currentSubModule, setActiveModule: s.setActiveModule, setModule: s.setModule, openTab: s.openTab, openRegistryPinned: s.openRegistryPinned, setCommandOpen: s.setCommandOpen, theme: s.theme, setTheme: s.setTheme, toggleTheme: s.toggleTheme, setAiChatOpen: s.setAiChatOpen, showStatusBar: s.showStatusBar, setShowStatusBar: s.setShowStatusBar, isInspectorActive: s.isInspectorActive, setInspectorActive: s.setInspectorActive, lastInspectedElement: s.lastInspectedElement, tabs: s.tabs, activeTabId: s.activeTabId, currentUser: s.currentUser, navBadges: s.navBadges, loadNavBadges: s.loadNavBadges }))
   );
 
   // Badge'lar: ochilganda, har daqiqada, oyna fokusga qaytganda va bo'lim almashganda yangilanadi
@@ -276,10 +277,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     }
   }, [allowedModules, activeModule]);
 
-  const handleSubItemClick = (subId: string, defaultLabel: string) => {
+  // Ctrl/Cmd-click or middle-click opens the registry in a tab of its own
+  const handleSubItemClick = (
+    subId: string,
+    defaultLabel: string,
+    opts?: { ctrlKey?: boolean; metaKey?: boolean },
+  ) => {
     const subLabel = tMod.has(subId) ? tMod(subId) : defaultLabel;
-    setModule(activeMod.id, subId);
-    openTab({
+    const registryTab = {
       id:
         subId === "work-orders"
           ? "registry-work-orders"
@@ -288,9 +293,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         subId === "work-orders"
           ? `${subLabel} (${tMod("registry")})`
           : subLabel,
-      type: "registry",
+      type: "registry" as const,
       module: activeMod.id,
-    });
+    };
+    if (opts?.ctrlKey || opts?.metaKey) {
+      openRegistryPinned(registryTab);
+      return;
+    }
+    setModule(activeMod.id, subId);
+    openTab(registryTab);
   };
 
   return (
@@ -488,8 +499,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                                   return (
                                     <DropdownMenuItem
                                       key={item.id}
-                                      onClick={() =>
-                                        handleSubItemClick(item.id, item.label)
+                                      onClick={(e) =>
+                                        handleSubItemClick(item.id, item.label, e)
                                       }
                                       className="flex items-center gap-2 px-2 py-1.5 text-xs rounded-sm cursor-pointer"
                                     >
@@ -568,9 +579,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                                     <SidebarMenuSubButton
                                       render={<button type="button" />}
                                       isActive={currentSubModule === item.id}
-                                      onClick={() =>
-                                        handleSubItemClick(item.id, item.label)
+                                      onClick={(e) =>
+                                        handleSubItemClick(item.id, item.label, e)
                                       }
+                                      onAuxClick={(e) => {
+                                        if (e.button !== 1) return;
+                                        e.preventDefault();
+                                        handleSubItemClick(item.id, item.label, { ctrlKey: true });
+                                      }}
                                       className="w-full cursor-pointer"
                                       title={itemName}
                                     >

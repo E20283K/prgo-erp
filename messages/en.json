@@ -109,6 +109,10 @@
     "closeToRight": "Close to the Right",
     "closeSaved": "Close Saved Tabs",
     "closeAllDocs": "Close All Documents",
+
+    "pinTab": "Pin",
+
+    "unpinTab": "Unpin",
     "openTabs": "Open Tabs ({count})",
     "overflowTabs": "+{count} more",
     "copyDocId": "Copy Document ID",

@@ -92,6 +92,8 @@ export interface DocumentTab {
   activeLevel3Tab?: string;
   /** Tab the document was opened from; closing the document returns there while it is still open. */
   openedFrom?: string;
+  /** Registry tab kept open when another menu item opens; at most MAX_PINNED_REGISTRIES. */
+  pinned?: boolean;
 }
 
 export interface DeliveryActItem {
@@ -1201,6 +1203,10 @@ interface WorkspaceState {
   tabToConfirmClose: DocumentTab | null;
   setTabToConfirmClose: (tab: DocumentTab | null) => void;
   openTab: (tab: DocumentTab) => void;
+  /** Opens a registry in a tab of its own that other menu items do not replace. */
+  openRegistryPinned: (tab: DocumentTab) => void;
+  pinRegistryTab: (id: string) => void;
+  unpinRegistryTab: (id: string) => void;
   requestCloseTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeSavedTabs: () => void;
@@ -1225,6 +1231,34 @@ interface WorkspaceState {
 }
 
 export const MAX_OPEN_TABS = 8;
+export const MAX_PINNED_REGISTRIES = 3;
+
+/** Sidebar item a registry tab shows, read from its id (`tab-<module>-<item>`). */
+function registrySubModule(tab: DocumentTab): string | undefined {
+  if (tab.id === "registry-work-orders") return "work-orders";
+  const prefix = `tab-${tab.module}-`;
+  return tab.id.startsWith(prefix) ? tab.id.slice(prefix.length) : undefined;
+}
+
+/** Sidebar position that goes with showing a registry tab. */
+function sidebarFor(tab: DocumentTab): { activeModule: string; currentModule: string; currentSubModule?: string } | Record<string, never> {
+  if (tab.type !== "registry" || !tab.module) return {};
+  const sub = registrySubModule(tab);
+  return {
+    activeModule: tab.module,
+    currentModule: tab.module,
+    ...(sub ? { currentSubModule: sub } : {}),
+  };
+}
+
+/** Pinned registries first, then the single replaceable registry, then documents. */
+function orderTabs(tabs: DocumentTab[]): DocumentTab[] {
+  return [
+    ...tabs.filter((t) => t.type === "registry" && t.pinned),
+    ...tabs.filter((t) => t.type === "registry" && !t.pinned),
+    ...tabs.filter((t) => t.type !== "registry"),
+  ];
+}
 
 // ─── Seed Data for Schet-fakturas, Shipments & Settlements ────────────────────
 const INITIAL_DELIVERY_ACTS: DeliveryActRecord[] = [];
@@ -4838,11 +4872,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         isUnsaved: false,
       };
 
-      // 1. Single Registry Tab Slot: Replace the existing registry tab in-place at index 0
+      // 1. Single Registry Tab Slot: replaces the one unpinned registry tab; pinned ones stay
       if (normalizedTab.type === "registry") {
-        const docTabs = state.tabs.filter((t) => t.type !== "registry");
+        const pinnedTab = state.tabs.find((t) => t.id === normalizedTab.id && t.type === "registry" && t.pinned);
+        if (pinnedTab) {
+          return { activeTabId: pinnedTab.id, ...sidebarFor(pinnedTab) };
+        }
+        const kept = state.tabs.filter((t) => t.type !== "registry" || t.pinned);
         return {
-          tabs: [normalizedTab, ...docTabs],
+          tabs: orderTabs([...kept, { ...normalizedTab, pinned: false }]),
           activeTabId: normalizedTab.id,
           ...(normalizedTab.module
             ? { activeModule: normalizedTab.module, currentModule: normalizedTab.module }
@@ -4874,7 +4912,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       // 3. Smart Tab Limit: Auto-evict the oldest saved document tab when full
       const nextTabs = [...state.tabs];
-      while (nextTabs.length >= MAX_OPEN_TABS) {
+      // Pinned registries do not take document slots
+      const pinnedCount = nextTabs.filter((t) => t.type === "registry" && t.pinned).length;
+      while (nextTabs.length >= MAX_OPEN_TABS + pinnedCount) {
         let evictIdx = nextTabs.findIndex(
           (t) => t.type !== "registry" && !t.isUnsaved && t.id !== state.activeTabId
         );
@@ -4895,6 +4935,55 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         activeTabId: normalizedTab.id,
       };
     }),
+
+  pinRegistryTab: (id) => {
+    const tab = get().tabs.find((t) => t.id === id);
+    if (!tab || tab.type !== "registry" || tab.pinned) return;
+    if (get().tabs.filter((t) => t.type === "registry" && t.pinned).length >= MAX_PINNED_REGISTRIES) {
+      toast.add({ title: `Ko'pi bilan ${MAX_PINNED_REGISTRIES} ta ro'yxatni mahkamlash mumkin`, type: "warning" });
+      return;
+    }
+    set((state) => ({
+      // The newly pinned tab goes after the ones pinned earlier
+      tabs: orderTabs(
+        state.tabs.map((t) => (t.id === id ? { ...t, pinned: true } : t))
+      ),
+    }));
+  },
+
+  unpinRegistryTab: (id) =>
+    set((state) => {
+      const tab = state.tabs.find((t) => t.id === id);
+      if (!tab || tab.type !== "registry" || !tab.pinned) return state;
+      // It becomes the replaceable registry, so the old replaceable one goes away
+      const tabs = orderTabs(
+        state.tabs
+          .filter((t) => t.type !== "registry" || t.pinned || t.id === id)
+          .map((t) => (t.id === id ? { ...t, pinned: false } : t))
+      );
+      const activeStillOpen = tabs.some((t) => t.id === state.activeTabId);
+      return { tabs, activeTabId: activeStillOpen ? state.activeTabId : id };
+    }),
+
+  openRegistryPinned: (tab) => {
+    const existing = get().tabs.find((t) => t.id === tab.id && t.type === "registry");
+    if (existing) {
+      get().pinRegistryTab(existing.id);
+      get().setActiveTab(existing.id);
+      return;
+    }
+    if (get().tabs.filter((t) => t.type === "registry" && t.pinned).length >= MAX_PINNED_REGISTRIES) {
+      toast.add({ title: `Ko'pi bilan ${MAX_PINNED_REGISTRIES} ta ro'yxatni mahkamlash mumkin`, type: "warning" });
+      get().openTab(tab);
+      return;
+    }
+    const pinnedTab: DocumentTab = { ...tab, isUnsaved: false, pinned: true };
+    set((state) => ({
+      tabs: orderTabs([...state.tabs, pinnedTab]),
+      activeTabId: pinnedTab.id,
+      ...sidebarFor(pinnedTab),
+    }));
+  },
 
   tabToConfirmClose: null,
   setTabToConfirmClose: (tab) => set({ tabToConfirmClose: tab }),
@@ -4979,9 +5068,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         newActiveId = nextTab ? nextTab.id : newTabs[0].id;
       }
 
+      const newActiveTab = activeNeedsSwitch ? newTabs.find((t) => t.id === newActiveId) : undefined;
+
       return {
         tabs: newTabs,
         activeTabId: newActiveId,
+        ...(newActiveTab ? sidebarFor(newActiveTab) : {}),
         productionQueue:
           id.startsWith("draft-") || id.startsWith("temp-") || targetId.startsWith("draft-") || targetId.startsWith("temp-")
             ? state.productionQueue.filter((q) => q.id !== id && q.id !== targetId)
@@ -5025,7 +5117,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       };
     }),
 
-  setActiveTab: (id) => set({ activeTabId: id }),
+  setActiveTab: (id) =>
+    set((state) => {
+      const tab = state.tabs.find((t) => t.id === id);
+      // Showing a registry tab moves the sidebar to its menu item
+      return { activeTabId: id, ...(tab ? sidebarFor(tab) : {}) };
+    }),
 
   setActiveModule: (module) =>
     set({ activeModule: module, currentModule: module }),
@@ -5041,12 +5138,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         module,
         isUnsaved: false,
       };
-      const docTabs = state.tabs.filter((t) => t.type !== "registry");
+      // A pinned registry is only shown; otherwise the replaceable registry slot is swapped
+      if (existingReg?.pinned) {
+        return {
+          activeModule: module,
+          currentModule: module,
+          currentSubModule: subMod,
+          activeTabId: regId,
+        };
+      }
+      const kept = state.tabs.filter((t) => t.type !== "registry" || t.pinned);
       return {
         activeModule: module,
         currentModule: module,
         currentSubModule: subMod,
-        tabs: [regTab, ...docTabs],
+        tabs: orderTabs([...kept, regTab]),
         activeTabId: regId,
       };
     }),
@@ -5181,6 +5287,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       if (!nextTab) return state;
       return {
         activeTabId: nextTab.id,
+        ...sidebarFor(nextTab),
       };
     }),
 

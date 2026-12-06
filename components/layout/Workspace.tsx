@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useWorkspaceStore, DocumentTab } from "@/store/workspaceStore";
 import { useShallow } from "zustand/react/shallow";
-import { X, FileText, Table, Plus, ChevronDown, Check, Layers, Trash2, AlertTriangle } from "lucide-react";
+import { X, FileText, Table, Plus, ChevronDown, Check, Layers, Trash2, AlertTriangle, Pin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -129,13 +129,15 @@ export function Workspace({ children }: { children: React.ReactNode }) {
     setTabUnsaved,
     closeSavedTabs,
     closeAllDocumentTabs,
+    pinRegistryTab,
+    unpinRegistryTab,
     openTab,
     activeModule,
     currentModule,
     isCreateWorkOrderOpen,
     setCreateWorkOrderOpen,
   } = useWorkspaceStore(
-    useShallow((s) => ({ tabs: s.tabs, activeTabId: s.activeTabId, setActiveTab: s.setActiveTab, closeTab: s.closeTab, requestCloseTab: s.requestCloseTab, tabToConfirmClose: s.tabToConfirmClose, setTabToConfirmClose: s.setTabToConfirmClose, setTabUnsaved: s.setTabUnsaved, closeSavedTabs: s.closeSavedTabs, closeAllDocumentTabs: s.closeAllDocumentTabs, openTab: s.openTab, activeModule: s.activeModule, currentModule: s.currentModule, isCreateWorkOrderOpen: s.isCreateWorkOrderOpen, setCreateWorkOrderOpen: s.setCreateWorkOrderOpen }))
+    useShallow((s) => ({ tabs: s.tabs, activeTabId: s.activeTabId, setActiveTab: s.setActiveTab, closeTab: s.closeTab, requestCloseTab: s.requestCloseTab, tabToConfirmClose: s.tabToConfirmClose, setTabToConfirmClose: s.setTabToConfirmClose, setTabUnsaved: s.setTabUnsaved, closeSavedTabs: s.closeSavedTabs, closeAllDocumentTabs: s.closeAllDocumentTabs, pinRegistryTab: s.pinRegistryTab, unpinRegistryTab: s.unpinRegistryTab, openTab: s.openTab, activeModule: s.activeModule, currentModule: s.currentModule, isCreateWorkOrderOpen: s.isCreateWorkOrderOpen, setCreateWorkOrderOpen: s.setCreateWorkOrderOpen }))
   );
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
@@ -295,7 +297,11 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                               )}
 
                               {isRegistry ? (
-                                <Table className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                                tab.pinned ? (
+                                  <Pin className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                                ) : (
+                                  <Table className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                                )
                               ) : (
                                 <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                               )}
@@ -311,8 +317,8 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                                 />
                               )}
 
-                              {/* Close Tab Button */}
-                              {canClose && (
+                              {/* Close Tab Button (pinned tabs close from the menu) */}
+                              {canClose && !tab.pinned && (
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -337,6 +343,18 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                     </Tooltip>
 
                     <ContextMenuContent className="text-xs w-48">
+                      {isRegistry && (
+                        <>
+                          <ContextMenuItem
+                            onClick={() =>
+                              tab.pinned ? unpinRegistryTab(tab.id) : pinRegistryTab(tab.id)
+                            }
+                          >
+                            {tab.pinned ? t("unpinTab") : t("pinTab")}
+                          </ContextMenuItem>
+                          <ContextMenuSeparator />
+                        </>
+                      )}
                       {canClose && (
                         <ContextMenuItem onClick={() => requestCloseTab(tab.id)}>
                           {t("close")}
@@ -441,7 +459,11 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                             )}
                           >
                             {isRegistry ? (
-                              <Table className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                              tab.pinned ? (
+                                <Pin className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                              ) : (
+                                <Table className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                              )
                             ) : (
                               <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                             )}

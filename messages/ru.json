@@ -109,6 +109,10 @@
     "closeToRight": "Закрыть вкладки справа",
     "closeSaved": "Закрыть сохраненные",
     "closeAllDocs": "Закрыть все документы",
+
+    "pinTab": "Закрепить",
+
+    "unpinTab": "Открепить",
     "openTabs": "Открытые вкладки ({count})",
     "overflowTabs": "Еще +{count}",
     "copyDocId": "Скопировать номер документа",

@@ -109,6 +109,10 @@
     "closeToRight": "O'ngdagilarni yopish",
     "closeSaved": "Saqlanganlarni yopish",
     "closeAllDocs": "Barcha hujjatlarni yopish",
+
+    "pinTab": "Mahkamlash",
+
+    "unpinTab": "Mahkamlashni olib tashlash",
     "openTabs": "Ochiq oynalar ({count})",
     "overflowTabs": "Yana +{count}",
     "copyDocId": "Hujjat raqamini nusxalash",

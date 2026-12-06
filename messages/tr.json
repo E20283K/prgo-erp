@@ -109,6 +109,10 @@
     "closeToRight": "Sağdakileri Kapat",
     "closeSaved": "Kaydedilenleri Kapat",
     "closeAllDocs": "Tüm Belgeleri Kapat",
+
+    "pinTab": "Sabitle",
+
+    "unpinTab": "Sabitlemeyi kaldır",
     "openTabs": "Açık Sekmeler ({count})",
     "overflowTabs": "+{count} daha",
     "copyDocId": "Belge Numarasını Kopyala",
