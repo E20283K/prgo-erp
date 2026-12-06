@@ -3,7 +3,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "cn";
-import { PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
+import { Check, PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -153,6 +153,7 @@ export function HeaderIconAction({
   variant = "ghost",
   className,
   disabled,
+  marked,
 }: {
   icon: LucideIcon;
   label: string;
@@ -160,6 +161,8 @@ export function HeaderIconAction({
   variant?: "ghost" | "outline";
   className?: string;
   disabled?: boolean;
+  /** Shows a small check at the corner: the action was already done */
+  marked?: boolean;
 }) {
   return (
     <Tooltip>
@@ -171,9 +174,14 @@ export function HeaderIconAction({
             size="icon-sm"
             aria-label={label}
             disabled={disabled}
-            className={cn("h-7 w-7 cursor-pointer", disabled && "opacity-50 cursor-not-allowed pointer-events-none", className)}
+            className={cn("relative h-7 w-7 cursor-pointer", disabled && "opacity-50 cursor-not-allowed pointer-events-none", className)}
           >
             <Icon className="w-3.5 h-3.5" />
+            {marked && (
+              <span className="absolute -top-1 -right-1 flex size-3 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-background">
+                <Check className="size-2" strokeWidth={4} />
+              </span>
+            )}
           </Button>
         }
       />

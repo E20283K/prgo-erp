@@ -1729,6 +1729,9 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
 
   const [isPackagingOpen, setIsPackagingOpen] = useState(false);
   const [isTelegramOrdersModalOpen, setIsTelegramOrdersModalOpen] = useState(false);
+  const telegramMetaState = (data as { telegramMeta?: { messageId?: number; lastSentAt?: string } | null }).telegramMeta;
+  const isTelegramSent = Boolean(telegramMetaState?.messageId);
+  const telegramSentAt = telegramMetaState?.lastSentAt ? new Date(telegramMetaState.lastSentAt) : null;
   const [isLabelPrintOpen, setIsLabelPrintOpen] = useState(false);
 
   const handleSavePackaging = async (
@@ -3755,8 +3758,18 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
               {/* Telegram Buyurtmalar guruhiga yuborish */}
               <HeaderIconAction
                 icon={Send}
-                label="Telegram guruhga yuborish"
+                label={
+                  telegramSentAt
+                    ? `Guruhga yuborilgan ${telegramSentAt.toLocaleString("uz-UZ", {
+                        day: "2-digit",
+                        month: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}`
+                    : "Telegram guruhga yuborish"
+                }
                 variant="outline"
+                marked={isTelegramSent}
                 onClick={() => setIsTelegramOrdersModalOpen(true)}
               />
 
@@ -3841,6 +3854,7 @@ export function WorkOrderDetail({ tab }: { tab: DocumentTab }) {
                   <DropdownMenuItem onClick={() => setIsTelegramOrdersModalOpen(true)} className="gap-2 cursor-pointer">
                     <Send className="w-3.5 h-3.5" />
                     <span>Telegram guruhga yuborish</span>
+                    {isTelegramSent && <Check className="w-3.5 h-3.5 ml-auto text-emerald-600" />}
                   </DropdownMenuItem>
 
                   {canCloseRouteless &&
