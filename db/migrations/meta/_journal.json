@@ -274,6 +274,13 @@
       "when": 1796408815897,
       "tag": "0038_trading_sale_packing",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796547494672,
+      "tag": "0039_operation_catalog_seed",
+      "breakpoints": true
     }
   ]
 }
